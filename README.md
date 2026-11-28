@@ -3,9 +3,8 @@
 [![VS Code extension](https://vsmarketplacebadges.dev/version/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
 
-ledg is a plain text, double-entry accounting program. You keep your
-transactions in text files, and ledg checks them and produces reports:
-balances, registers, income statements, balance sheets and cash flows.
+ledg is a double-entry accounting program that follows [Plain Text Accounting](https://plaintextaccounting.org/) principles. You wholly own your
+financial records in text files, and ledg's job is to validate them and produce financial reports.
 
 **[Manual](docs/README.md)**: [getting started](docs/getting-started.md) ·
 [journal format](docs/journal.md) · [balance assertions](docs/balance-assertions.md) ·
@@ -24,31 +23,21 @@ v2's. See the [breaking changes from v1 to v2](https://github.com/SitanHuang/led
 
 ## Features
 
-- **Exact arithmetic.** Amounts are stored as exact fractions. They are
-  rounded only for display, or by an explicit `round`, `floor` or `ceil` in a
-  value expression.
+- **Multiple currencies**, with timestamped prices and valuation.
+- **Fractional arithmetics.** Amounts are stored as fractions without loss of precision.
 - **Value expressions** in amounts, such as
   `[1 EUR] + round([1 USD] * 1.075, 2)`.
-- **Account life cycle.** Accounts are opened and closed with directives, and
-  a closed account can be reopened. A posting to an account outside its open
-  period is an error, and an account can only be closed with a zero balance.
+- **Chronological processing.** Transactions are processed by date rather than by parse order for working with multi-file journals.
 - **[Balance assertions](docs/balance-assertions.md)**, on postings
   (`-10 USD = 500 USD`) and as `assert` directives.
-- **Chronological processing.** Transactions are processed by date, not by
-  their position in the files, so a journal can be split across files.
-- **Primary and auxiliary dates**, with an optional time of day
-  (`HH:MM:SS`), on transactions and on individual postings.
-- **Multiple currencies**, with prices and valuation.
-- **Metadata** as JSON, on transactions and postings.
-- **Reports** modelled on hledger's (income statement, balance sheet, cash
-  flow, register), and plots in the terminal.
-- **Editor support**: a Vim plugin, a VS Code extension, and a language
-  server for other editors.
-- **Performance.** About [three times faster](benchmarks/benchmark.md) than
+- **Powerful built-in reports** such as income statements, balance sheets, in-terminal plotting, and more. See [Screenshots](#screenshots).
+- **Editor support**, with plugins for Vim and VS Code.
+- **Account life cycle management**
+- **Primary and auxiliary dates** for flexible cash/accrual-based accounting
+- **Performance.** [Three times faster](benchmarks/benchmark.md) than
   hledger on journals of 50,000 transactions.
 - **Test-driven development.** v2 was written test-first; see an
   [example integration test](lib/core/integration_tests/queryEngineExecutor.integration.test.ts).
-- **git**: `ledg git` runs git in the journal's directory.
 
 ## Install
 
@@ -140,7 +129,7 @@ P 0000-01-01 13:01:02 USD 0.999 EUR
   	Income.Salary
 ; ^ a balance assertion: the account's balance after this posting
 
-2040-01-31 assert Asset.Checking.Chase 2400 USD
+2040-01-31 assert Asset.Checking.Chase = 2400 USD
 ; ^ the same as a directive; see docs/balance-assertions.md
 
 ; we can also include other ledg files:
