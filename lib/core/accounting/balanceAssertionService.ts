@@ -5,13 +5,15 @@ import { isUtcMidnight, toUTCDatetimeString, toUTCDateString } from "../utils/da
 import { Account } from "./account.ts";
 import { Amount } from "./amount.ts";
 import { BoundPosting } from "./posting.ts";
+import { BalanceLayer } from "./types.ts";
 
 export type BalanceAssertionKind = "close" | "posting" | "assert";
 
 /**
  * A claim that an account's balance equals `expected` at a position of the
  * journal, in both the primary date view (at `date`) and the auxiliary date
- * view (at `date2`).
+ * view (at `date2`). The balance is the sum of the postings in `layer`: real
+ * postings, virtual postings, or both.
  *
  * Positions are ordered by time, then by the read order of transactions
  * (`order`), then by the posting's line within its transaction (`index`). A
@@ -21,6 +23,7 @@ export type BalanceAssertionKind = "close" | "posting" | "assert";
  */
 export interface BalanceAssertion {
   readonly kind: BalanceAssertionKind;
+  readonly layer: BalanceLayer;
   readonly account: Account;
   readonly date: timestamp;
   readonly date2: timestamp;
@@ -67,8 +70,37 @@ function comparePositions(a: Position, b: Position): number {
   return a.time - b.time || a.order - b.order || a.index - b.index;
 }
 
+export function isInLayer(posting: BoundPosting, layer: BalanceLayer): boolean {
+  return layer === "total" || posting.isVirtual === (layer === "virtual");
+}
+
+/** Sums of an account's real and virtual postings up to a position. */
+export class LayeredBalance {
+  real = Amount.ZERO;
+  virtual = Amount.ZERO;
+  /** Whether a virtual posting was added, even if virtual postings sum to zero. */
+  hasVirtual = false;
+
+  add(posting: BoundPosting): void {
+    if (posting.isVirtual) {
+      this.virtual = this.virtual.plus(posting.amount);
+      this.hasVirtual = true;
+    } else {
+      this.real = this.real.plus(posting.amount);
+    }
+  }
+
+  of(layer: BalanceLayer): Amount {
+    return layer === "real" ? this.real : layer === "virtual" ? this.virtual : this.real.plus(this.virtual);
+  }
+
+  copy(): LayeredBalance {
+    return Object.assign(new LayeredBalance(), this);
+  }
+}
+
 interface ViewBalance {
-  readonly balance: Amount;
+  readonly balances: LayeredBalance;
   /** Postings in the view's order, and how many of them the balance includes. */
   readonly postings: readonly BoundPosting[];
   readonly count: number;
@@ -77,6 +109,10 @@ interface ViewBalance {
 interface Failure {
   readonly assertion: BalanceAssertion;
   readonly views: Record<View, ViewBalance>;
+}
+
+function holdsIn(assertion: BalanceAssertion, view: ViewBalance): boolean {
+  return view.balances.of(assertion.layer).minus(assertion.expected).isStrictlyZero();
 }
 
 /**
@@ -97,19 +133,19 @@ export class BalanceAssertionService {
 
   /**
    * The balances an assertion at the given position would compare, by date
-   * and by date2.
+   * and by date2, for each layer.
    */
   balancesAt(
     account: Account,
     position: Pick<BalanceAssertion, "date" | "date2" | "order" | "index">,
-  ): Record<View, Amount> {
-    const balances: Record<View, Amount> = { date: Amount.ZERO, date2: Amount.ZERO };
+  ): Record<View, LayeredBalance> {
+    const balances: Record<View, LayeredBalance> = { date: new LayeredBalance(), date2: new LayeredBalance() };
 
     this.transactionStore.iteratePostingsByAccount(account, (posting) => {
       for (const view of VIEWS) {
         const at = { time: position[view], order: position.order, index: position.index };
         if (comparePositions(postingPosition(posting, view), at) <= 0) {
-          balances[view] = balances[view].plus(posting.amount);
+          balances[view].add(posting);
         }
       }
     });
@@ -148,7 +184,7 @@ export class BalanceAssertionService {
 
       for (const assertion of assertions) {
         const views = balances.get(assertion) as Record<View, ViewBalance>;
-        const holds = VIEWS.every(view => views[view].balance.minus(assertion.expected).isStrictlyZero());
+        const holds = VIEWS.every(view => holdsIn(assertion, views[view]));
 
         if (!holds && (!earliest || comparePositions(positionOf(assertion, "date"), positionOf(earliest.assertion, "date")) < 0)) {
           earliest = { assertion, views };
@@ -173,7 +209,7 @@ function postingPosition(posting: BoundPosting, view: View): Position {
 }
 
 /**
- * Computes the balance at each assertion in one pass over the account's
+ * Computes the balances at each assertion in one pass over the account's
  * postings, both sorted by position in the given view.
  */
 function sweep(
@@ -190,15 +226,15 @@ function sweep(
   const ordered = sortedPostings.map(x => x.posting);
   const result = new Map<BalanceAssertion, ViewBalance>();
 
-  let balance = Amount.ZERO;
+  const balances = new LayeredBalance();
   let count = 0;
   for (const assertion of sortedAssertions) {
     const position = positionOf(assertion, view);
     while (count < sortedPostings.length && comparePositions(sortedPostings[count].position, position) <= 0) {
-      balance = balance.plus(sortedPostings[count].posting.amount);
+      balances.add(sortedPostings[count].posting);
       count++;
     }
-    result.set(assertion, { balance, postings: ordered, count });
+    result.set(assertion, { balances: balances.copy(), postings: ordered, count });
   }
 
   return result;
@@ -207,8 +243,24 @@ function sweep(
 const AMOUNT_FORMAT = { minFractionDigits: 0 };
 const CHANGE_FORMAT = { minFractionDigits: 0, showPlus: true };
 
-function formatAmount(amount: Amount, format = AMOUNT_FORMAT): string {
-  return amount.toString(format) || "0";
+/** Decimal places tried in turn; an amount that needs more is shown as a fraction. */
+const SHORT_PRECISION = 5;
+const LONG_PRECISION = 10;
+
+/**
+ * Formats an amount without hiding a difference: amounts that do not fit in
+ * a few decimal places are shown with more, or as exact fractions.
+ */
+function formatAmount(amount: Amount, format: typeof AMOUNT_FORMAT & { showPlus?: boolean } = AMOUNT_FORMAT): string {
+  const fits = (precision: number) =>
+    amount.getEntries().every(({ value }) => value.eq(value.round(precision)));
+
+  if (fits(SHORT_PRECISION)) {
+    return amount.toString({ ...format, displayPrecision: SHORT_PRECISION }) || "0";
+  }
+  return fits(LONG_PRECISION) ?
+    amount.toString({ ...format, displayPrecision: LONG_PRECISION }) :
+    amount.toFractionString();
 }
 
 function formatDate(time: timestamp): string {
@@ -216,44 +268,47 @@ function formatDate(time: timestamp): string {
 }
 
 function errorFor({ assertion, views }: Failure): BalanceAssertionError {
-  const failing = VIEWS.filter(view => !views[view].balance.minus(assertion.expected).isStrictlyZero());
+  const { layer, expected } = assertion;
+  const failing = VIEWS.filter(view => !holdsIn(assertion, views[view]));
+  const balanceIn = (view: View) => views[view].balances.of(layer);
+
+  // Name the views only when they disagree
+  const agree = failing.length === 2 && balanceIn("date").minus(balanceIn("date2")).isStrictlyZero();
+  const found = agree ?
+    formatAmount(balanceIn("date")) :
+    failing.map(view => `${formatAmount(balanceIn(view))} by ${view}`).join(" and ");
+
   const lines: string[] = [];
 
   if (assertion.kind === "close") {
-    // Kept verbatim from the original closure check
-    lines.push(
-      `Account "${assertion.account.identifier}" cannot be closed due to non-strictly-zero balance ` +
-      `of [${VIEWS.map(view => views[view].balance.toFractionString() || "ZERO").join("; ")}] ` +
-      `for evaluation methods ["primary-date-only"; "auxiliary-date-only"].`
-    );
+    lines.push(`Account "${assertion.account.identifier}" cannot be closed: its ${layer} balance is ${found}, not zero.`);
   } else {
-    // Name the views only when they disagree
-    const agree = failing.length === 2 && views.date.balance.minus(views.date2.balance).isStrictlyZero();
-    const found = agree ?
-      formatAmount(views.date.balance) :
-      failing.map(view => `${formatAmount(views[view].balance)} by ${view}`).join(" and ");
     const difference = (agree ? failing.slice(0, 1) : failing)
-      .map(view => formatAmount(views[view].balance.minus(assertion.expected), CHANGE_FORMAT))
+      .map(view => formatAmount(balanceIn(view).minus(expected), CHANGE_FORMAT))
       .join(" and ");
     lines.push(
       `Balance assertion for "${assertion.account.identifier}" failed: expected ` +
-      `${formatAmount(assertion.expected)}, but the balance is ${found} (difference ${difference}).`
+      `${formatAmount(expected)}, but the ${layer} balance is ${found} (difference ${difference}).`
     );
   }
 
+  // Give the real and virtual sums when the account has virtual postings
+  lines.push(...perView(failing, view => hintLines(views[view].balances)));
+
   // Retrace the postings that make up each failing balance; views that agree
   // on every posting are shown once
-  const traces = failing.map(view => ({ label: view as string, lines: traceLines(views[view], view) }));
+  const traces = failing.map(view => ({ label: view as string, lines: traceLines(views[view], view, layer) }));
   if (traces.length === 2 && traces[0].lines.join("\n") === traces[1].lines.join("\n")) {
     traces.splice(1, 1);
     traces[0].label = "date and date2";
   }
 
+  const kind = layer === "total" ? "" : `${layer} `;
   for (const trace of traces) {
     if (trace.lines.length) {
-      lines.push(`Last postings by ${trace.label}:`, ...trace.lines);
+      lines.push(`Last ${kind}postings by ${trace.label}:`, ...trace.lines);
     } else {
-      lines.push(`No postings by ${trace.label}.`);
+      lines.push(`No ${kind}postings by ${trace.label}.`);
     }
   }
 
@@ -261,14 +316,40 @@ function errorFor({ assertion, views }: Failure): BalanceAssertionError {
   return new ErrorClass(lines.join("\n"), assertion);
 }
 
-function traceLines({ postings, count }: ViewBalance, view: View): string[] {
-  const shown = postings.slice(Math.max(0, count - TRACE_LENGTH), count);
+/**
+ * Lines for each failing view, prefixed "By <view>: ", or once unprefixed when
+ * both views give the same lines.
+ */
+function perView(failing: readonly View[], linesOf: (view: View) => string[]): string[] {
+  const all = failing.map(linesOf);
+  if (all.length === 2 && all[0].join("\n") !== all[1].join("\n")) {
+    return failing.flatMap((view, i) => all[i].map(line => `By ${view}: ${line}`));
+  }
+  return all[0] ?? [];
+}
+
+function hintLines(balances: LayeredBalance): string[] {
+  const lines: string[] = [];
+
+  if (balances.hasVirtual) {
+    lines.push(
+      `Real postings sum to ${formatAmount(balances.real)} and virtual postings to ` +
+      `${formatAmount(balances.virtual)}, a total of ${formatAmount(balances.of("total"))}.`
+    );
+  }
+
+  return lines;
+}
+
+function traceLines({ postings, count }: ViewBalance, view: View, layer: BalanceLayer): string[] {
+  const counted = postings.slice(0, count).filter(posting => isInLayer(posting, layer));
+  const shown = counted.slice(Math.max(0, counted.length - TRACE_LENGTH));
   if (!shown.length) return [];
 
   // Running balances, ending at the balance of the assertion
   let running = Amount.ZERO;
-  for (let i = 0; i < count - shown.length; i++) {
-    running = running.plus(postings[i].amount);
+  for (let i = 0; i < counted.length - shown.length; i++) {
+    running = running.plus(counted[i].amount);
   }
 
   const rows = shown.map(posting => {

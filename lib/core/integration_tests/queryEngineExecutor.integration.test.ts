@@ -53,8 +53,8 @@ function sumQuery(journal: Journal, engine: QueryEngine) {
         '  \tAsset.Checking.BoA\t [1 USD] / 3', // BoA=2/3 USD
         '2040-01-01 00:00:03 close  Asset.Checking.BoA #abcdefgh',
         '  ; testDat: "fdsa"',
-        '  \t[Asset.Checking.BoA]\t -[2 USD] / 3',
-        '  \t[Equity.OpeningBalance]\t[1 EUR] / 3',
+        '  \tAsset.Checking.BoA\t -[2 USD] / 3',
+        '  \tEquity.OpeningBalance\t[1 EUR] / 3',
         '  ; testDat: "5555"',
       ];
       expect(await parseSrc(src, journal)).toBe(Ok);
@@ -145,7 +145,7 @@ function sumQuery(journal: Journal, engine: QueryEngine) {
 
       expect(sumQuery(journal, QueryEngine.create(new policyClass()
         .withModifier("testDat", /^5555$/).copy()
-        .withRealOnly(true).copy())).toFractionString()).toEqual("");
+        .withRealOnly(true).copy())).toFractionString()).toEqual("1 / 3 EUR"); // the closure is real
     });
 
     it('sums only real postings when realOnly is true', async () => {

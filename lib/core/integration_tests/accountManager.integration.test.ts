@@ -116,8 +116,52 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
       '2040-01-01 00:00:01 close Asset.Checking.BoA',
       '  \tAsset.Checking.BoA\t -1 * [1 USD] / 2',
       '  \tEquity.OpeningBalance',
-    ]) as Error)).toMatch(/Account "Asset.Checking.BoA" cannot be closed due to non-strictly-zero balance of .+-1 \/ 6 USD./);
+    ]) as Error)).toMatch(/Account "Asset.Checking.BoA" cannot be closed: its real balance is -1 \/ 6 USD, not zero./);
   });
+  describe('checks real and virtual postings separately', () => {
+    const OPENING = [
+      '2025-01-01 open Equity.OpeningBalance',
+      '2025-01-01 open Equity.Earmarks',
+      '2040-01-01 00:00:00 open Asset.Checking.BoA',
+      '  \tEquity.OpeningBalance',
+      '  \tAsset.Checking.BoA\t10 USD',
+      '2040-01-02 earmark',
+      '  ;virt:true',
+      '  \tAsset.Checking.BoA\t-4 USD',
+      '  \tEquity.Earmarks',
+    ];
+
+    it('rejects a nonzero virtual balance', async () => {
+      expect(getErrorMessages(await parseSrc([
+        ...OPENING,
+        '2040-01-03 close Asset.Checking.BoA',
+        '  \tAsset.Checking.BoA\t-10 USD',
+        '  \tEquity.OpeningBalance',
+      ]) as Error)).toMatch(/Account "Asset.Checking.BoA" cannot be closed: its virtual balance is -4 USD, not zero./);
+    });
+
+    it('rejects real and virtual balances that cancel out', async () => {
+      // the total is zero, but 4 USD remain in real postings
+      expect(getErrorMessages(await parseSrc([
+        ...OPENING,
+        '2040-01-03 close Asset.Checking.BoA',
+        '  \tAsset.Checking.BoA\t-6 USD',
+        '  \tEquity.OpeningBalance',
+      ]) as Error)).toMatch(/Account "Asset.Checking.BoA" cannot be closed: its real balance is 4 USD, not zero./);
+    });
+
+    it('accepts real and virtual balances that are both zero', async () => {
+      expect(await parseSrc([
+        ...OPENING,
+        '2040-01-03 close Asset.Checking.BoA',
+        '  \tAsset.Checking.BoA\t-10 USD',
+        '  \tEquity.OpeningBalance',
+        '  \t[Asset.Checking.BoA]\t4 USD',
+        '  \t[Equity.Earmarks]\t-4 USD',
+      ])).toBe(Ok);
+    });
+  });
+
   // it('enforces account assignment in PARSE ORDER', async () => {
   //   expect(getErrorMessages(await parseSrc([
   //     '2000-01-01 open null',
@@ -277,7 +321,7 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
 
       // Without it, the close itself sees balance = +1
       expect(getErrorMessages(await parseSrc(events.slice(0, -3)) as Error))
-        .toMatch(/cannot be closed due to non-strictly-zero balance/i);
+        .toMatch(/cannot be closed: its real balance is/i);
     });
 
     it('uses source order to break ties on identical timestamps', async () => {
@@ -344,7 +388,7 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
 
       // Without it, the close sees -1
       expect(getErrorMessages(await parseSrc(bad.slice(0, -3)) as Error))
-        .toMatch(/cannot be closed due to non-strictly-zero balance/i);
+        .toMatch(/cannot be closed: its real balance is/i);
     });
   });
 

@@ -37,8 +37,8 @@ syn region ledgCurrencyAmount start="\[" end="\]" contained contains=ledgNumber,
 syn match ledgCurrency "\v([A-Z]{3}|[$£€])" contained
 syn match ledgParen "[()]" contained
 syn match ledgTransferAmount "\v.*" contained contains=ledgNumber,ledgOperator,ledgFunction,ledgCurrencyAmount,ledgParen,ledgComma,ledgString,ledgAssertionOperator
-" Balance assertion: [amount] = [expected balance]
-syn match ledgAssertionOperator "\v(\s)@1<=\=(\s|$)@=" contained
+" Balance assertion: [amount] =|== [expected balance]
+syn match ledgAssertionOperator "\v(\s)@1<=\=\=?(\s|$)@=" contained
 
 " Metadata and special marks
 syn region ledgMeta start="^  ;" end="$" keepend contains=ledgPostingPending,ledgDateInMeta,ledgMetaKey
@@ -56,8 +56,8 @@ syn match ledgEventType "\S\+" contained
 syn match ledgOpen "open " nextgroup=ledgAccount
 syn match ledgClose "close " nextgroup=ledgAccount
 syn match ledgAssert "assert " nextgroup=ledgAssertAccount
-syn match ledgAssertAccount "\S\+" contained contains=ledgAccount skipwhite nextgroup=ledgAssertAmount
-syn match ledgAssertAmount "\v.{-}\ze\s*(\#[a-zA-Z0-9]{8})?\s*$" contained contains=ledgNumber,ledgOperator,ledgFunction,ledgCurrencyAmount,ledgParen,ledgString
+syn match ledgAssertAccount "\v\[[^\]]*\]|\S+" contained contains=ledgAccount,ledgVirtualAccount skipwhite nextgroup=ledgAssertAmount
+syn match ledgAssertAmount "\v.{-}\ze\s*(\#[a-zA-Z0-9]{8})?\s*$" contained contains=ledgNumber,ledgOperator,ledgFunction,ledgCurrencyAmount,ledgParen,ledgString,ledgAssertionOperator
 
 " Error highlighting
 syn match ledgWrongSyntax1 "\v^\t.*$"

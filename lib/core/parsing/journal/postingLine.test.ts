@@ -103,11 +103,15 @@ describe('parsePostingLine', () => {
 
   it.each([
     ['10 USD=5 USD', { amount: '10 USD=5 USD' }],
-    ['10 X= = 5 X=', { amount: '10 X=', assertion: '5 X=' }],
+    ['10 X= = 5 X=', { amount: '10 X=', assertion: '5 X=', operator: '=' }],
     ['round([1 USD] = 2)', { amount: 'round([1 USD] = 2)' }],
     ['[1 USD] + f(" = ")', { amount: '[1 USD] + f(" = ")' }],
-    ["f('\\' = ') = 1", { amount: "f('\\' = ')", assertion: '1' }],
-    ['5\t=\t6', { amount: '5', assertion: '6' }],
+    ["f('\\' = ') = 1", { amount: "f('\\' = ')", assertion: '1', operator: '=' }],
+    ['5\t=\t6', { amount: '5', assertion: '6', operator: '=' }],
+    ['5 == 6', { amount: '5', assertion: '6', operator: '==' }],
+    ['== 6', { amount: '', assertion: '6', operator: '==' }],
+    ['5 X== 6', { amount: '5 X== 6' }],
+    ['5 ==X 6', { amount: '5 ==X 6' }],
     ['', { amount: '' }],
   ])('splits %j', (text, expected) => {
     expect(splitBalanceAssertion(text)).toEqual(expected);
@@ -118,6 +122,10 @@ describe('parsePostingLine', () => {
     ['  \tAsset\t5 =   ', 'Empty balance assertion.'],
     ['  \tAsset\t= ', 'Empty balance assertion.'],
     ['  \tAsset\t5 = 6 = 7', 'Multiple balance assertions.'],
+    ['  \tAsset\t5 = 6 == 7', 'Multiple balance assertions.'],
+    ['  \tAsset\t5 ==', 'Empty balance assertion.'],
+    ['  \tAsset\t5 === 6', 'Unknown balance assertion operator "===".'],
+    ['  \tAsset\t5 [=] 6', 'Unknown balance assertion operator "[=]". On a virtual posting, "=" checks the virtual balance, and "==" checks the total.'],
   ])('rejects the assertion in %j', (line, message) => {
     const result = parsePostingLine(line);
 

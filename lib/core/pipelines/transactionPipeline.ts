@@ -3,6 +3,7 @@ import { AccountManager } from "../accounting/accountManager.ts";
 import { Amount } from "../accounting/amount.ts";
 import { BalanceAssertionError, BalanceAssertionService } from "../accounting/balanceAssertionService.ts";
 import { Transaction, TransactionBuilder } from "../accounting/transaction.ts";
+import { balanceLayerOf } from "../accounting/types.ts";
 import { TransactionAutoBalancer } from "../accounting/transactionAutoBalancer.ts";
 import { TransactionValidationService } from "../accounting/transactionValidationService.ts";
 import { CommitRegistry } from "../data/commitRegistry.ts";
@@ -106,17 +107,20 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
     }
 
     // A closed account must be strictly zero, including the postings of the
-    // closing transaction itself
-    this.balanceAssertionService.register({
-      kind: "close",
-      account: unwrap(this.accountManager.getAccount(identifier)),
-      date: builder.date,
-      date2: builder.date,
-      order: builder.insertionOrder,
-      index: Number.POSITIVE_INFINITY,
-      expected: Amount.ZERO,
-      source: builder.source,
-    });
+    // closing transaction itself, by real and by virtual postings separately
+    for (const layer of ["real", "virtual"] as const) {
+      this.balanceAssertionService.register({
+        kind: "close",
+        layer,
+        account: unwrap(this.accountManager.getAccount(identifier)),
+        date: builder.date,
+        date2: builder.date,
+        order: builder.insertionOrder,
+        index: Number.POSITIVE_INFINITY,
+        expected: Amount.ZERO,
+        source: builder.source,
+      });
+    }
 
     return Ok;
   }
@@ -200,6 +204,7 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
     if (txn.balanceAssertion && assertedAccount) {
       this.balanceAssertionService.register({
         kind: "assert",
+        layer: balanceLayerOf(txn.balanceAssertion.operator, txn.balanceAssertion.virtual),
         account: assertedAccount,
         date: txn.date,
         date2: txn.date2,
@@ -227,6 +232,7 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
 
       this.balanceAssertionService.register({
         kind: "posting",
+        layer: balanceLayerOf(posting.balanceAssertionOperator, posting.isVirtual),
         account: posting.account,
         date: posting.date,
         date2: posting.date2,

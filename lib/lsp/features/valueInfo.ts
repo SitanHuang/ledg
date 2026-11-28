@@ -1,6 +1,7 @@
 import { Account } from "../../core/accounting/account.ts";
 import { Amount, AmountFormatOptions } from "../../core/accounting/amount.ts";
 import { BalanceAssertion, View } from "../../core/accounting/balanceAssertionService.ts";
+import { BalanceLayer, balanceLayerOf } from "../../core/accounting/types.ts";
 import { Journal } from "../../core/data/journal.ts";
 import { IteratorStop } from "../../core/data/transactionStore.ts";
 import { InputStreamSourceDescriptor } from "../../core/parsing/journal/inputStreamJournalReader.ts";
@@ -59,9 +60,17 @@ function describeAmount(value: Amount, policy: AmountDisplayPolicy): string[] {
   return [`Resolves to ${code(value, policy)}`, ...(exact ? [`Exactly \`${exact}\``] : [])];
 }
 
+interface CompiledAssertion {
+  readonly account: Account;
+  readonly layer: BalanceLayer;
+  readonly position: Pick<BalanceAssertion, "date" | "date2" | "order" | "index">;
+}
+
+const LAYER_NAMES: Record<BalanceLayer, string> = { real: "Real balance", virtual: "Virtual balance", total: "Total balance" };
+
 function describeAssertion(
   expected: Amount,
-  asserted: { account: Account; position: Pick<BalanceAssertion, "date" | "date2" | "order" | "index"> } | undefined,
+  asserted: CompiledAssertion | undefined,
   journal: Journal,
   policy: AmountDisplayPolicy,
 ): string[] {
@@ -69,7 +78,11 @@ function describeAssertion(
     return ["**Balance assertion**", `Expected ${code(expected, policy)}`];
   }
 
-  const balances = journal.balanceAssertionService.balancesAt(asserted.account, asserted.position);
+  const layered = journal.balanceAssertionService.balancesAt(asserted.account, asserted.position);
+  const balances: Record<View, Amount> = {
+    date: layered.date.of(asserted.layer),
+    date2: layered.date2.of(asserted.layer),
+  };
   const differences: Record<View, Amount> = {
     date: balances.date.minus(expected),
     date2: balances.date2.minus(expected),
@@ -82,14 +95,22 @@ function describeAssertion(
     `Expected ${code(expected, policy)}`,
   ];
 
+  const name = LAYER_NAMES[asserted.layer];
   if (balances.date.minus(balances.date2).isStrictlyZero()) {
-    lines.push(`Balance ${code(balances.date, policy)}` +
+    lines.push(`${name} ${code(balances.date, policy)}` +
       (holds ? "" : `, difference ${code(differences.date, signed)}`));
   } else {
     for (const view of ["date", "date2"] as const) {
-      lines.push(`Balance by ${view} ${code(balances[view], policy)}` +
+      lines.push(`${name} by ${view} ${code(balances[view], policy)}` +
         (differences[view].isStrictlyZero() ? "" : `, difference ${code(differences[view], signed)}`));
     }
+  }
+
+  // With virtual postings in the account, show how the layers add up
+  const { date } = layered;
+  if (date.hasVirtual) {
+    lines.push(`Real ${code(date.real, policy)}, virtual ${code(date.virtual, policy)}, ` +
+      `total ${code(date.of("total"), policy)}`);
   }
 
   return lines;
@@ -100,7 +121,7 @@ function describeAssertion(
  * the document, if the journal has one there.
  */
 function findAssertion(journal: Journal, path: string, lineNumber: number, directive: boolean) {
-  let found: { account: Account; position: Pick<BalanceAssertion, "date" | "date2" | "order" | "index"> } | undefined;
+  let found: CompiledAssertion | undefined;
 
   const isAt = (source: unknown) =>
     source instanceof InputStreamSourceDescriptor && source.filePath === path && source.lineStart === lineNumber;
@@ -109,9 +130,10 @@ function findAssertion(journal: Journal, path: string, lineNumber: number, direc
     if (directive) {
       const assertion = transaction.balanceAssertion;
       const account = assertion && journal.accountManager.getAccount(assertion.account);
-      if (account instanceof Account && isAt(transaction.source)) {
+      if (assertion && account instanceof Account && isAt(transaction.source)) {
         found = {
           account,
+          layer: balanceLayerOf(assertion.operator, assertion.virtual),
           position: { date: transaction.date, date2: transaction.date2, order: transaction.insertionOrder, index: Infinity },
         };
         return IteratorStop;
@@ -124,6 +146,7 @@ function findAssertion(journal: Journal, path: string, lineNumber: number, direc
       const posting = transaction.postings[index];
       found = {
         account: posting.account,
+        layer: balanceLayerOf(posting.balanceAssertionOperator, posting.isVirtual),
         position: { date: posting.date, date2: posting.date2, order: transaction.insertionOrder, index },
       };
       return IteratorStop;

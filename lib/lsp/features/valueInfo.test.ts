@@ -30,11 +30,16 @@ const BOOK = [
   '2024-01-03 thirds',
   '  \ta\t[1 USD] / 3 = [10.03 USD] + [1 USD] / 3',
   '  \tb',
-  '2024-01-04 assert a [10.03 USD] + [1 USD] / 3',
+  '2024-01-04 assert a = [10.03 USD] + [1 USD] / 3',
   '2024-01-05=2024-01-10 cleared later',
   '  \ta\t-1 USD',
   '  \tb',
-  '2024-01-06 assert a 5 USD',
+  '2024-01-06 assert a = 5 USD',
+  '2024-01-07 hold',
+  '  ;virt:true',
+  '  \ta\t-2 USD',
+  '  \tb',
+  '2024-01-11 assert [a] == [7.03 USD] + [1 USD] / 3',
 ];
 
 describe('hoverValue', () => {
@@ -54,7 +59,7 @@ describe('hoverValue', () => {
     expect(await hover(BOOK, 6, 20)).toBe([
       '**Balance assertion holds**',
       'Expected `10.36333 USD`',
-      'Balance `10.36333 USD`',
+      'Real balance `10.36333 USD`',
     ].join('\n\n'));
   });
 
@@ -66,8 +71,17 @@ describe('hoverValue', () => {
     expect(await hover(BOOK, 12, 22)).toBe([
       '**Balance assertion fails**',
       'Expected `5.00 USD`',
-      'Balance by date `9.36333 USD`, difference `+4.36333 USD`',
-      'Balance by date2 `10.36333 USD`, difference `+5.36333 USD`',
+      'Real balance by date `9.36333 USD`, difference `+4.36333 USD`',
+      'Real balance by date2 `10.36333 USD`, difference `+5.36333 USD`',
+    ].join('\n\n'));
+  });
+
+  it('shows how real and virtual postings add up', async () => {
+    expect(await hover(BOOK, 17, 25)).toBe([
+      '**Balance assertion holds**',
+      'Expected `7.36333 USD`',
+      'Total balance `7.36333 USD`',
+      'Real `9.36333 USD`, virtual `-2.00 USD`, total `7.36333 USD`',
     ].join('\n\n'));
   });
 
@@ -75,7 +89,7 @@ describe('hoverValue', () => {
     const lines = [...BOOK];
     const journal = await load(lines);
     const policy = new AmountDisplayPolicy(journal.currencyProvider);
-    const value = hoverValue(['2024-01-07 assert a 3 USD'], 0, 22, { journal, amountDisplayPolicy: policy, path: PATH });
+    const value = hoverValue(['2024-01-07 assert a = 3 USD'], 0, 22, { journal, amountDisplayPolicy: policy, path: PATH });
     expect(value?.contents.value).toBe('**Balance assertion**\n\nExpected `3.00 USD`');
   });
 

@@ -74,7 +74,8 @@ ledg gives it the amount that balances the transaction.
 **Virtual postings.** Put the account in brackets to make a posting virtual.
 Use them for budgets, allocations and other entries that do not move real
 money. Virtual postings must balance among themselves. Reports include
-them unless you pass `--real`.
+them unless you pass `--real`. A posting is also virtual when it or its
+transaction has the metadata `virt: true`.
 
 ```
 2024-02-01 Set aside for taxes
@@ -82,8 +83,8 @@ them unless you pass `--real`.
   ⇥[Asset.Checking.Available]⇥-500 USD
 ```
 
-**Balance assertion.** A posting's amount may end with `= <expected balance>`;
-see [Balance assertions](#balance-assertions).
+**Balance assertion.** A posting's amount may end with `= <expected balance>`
+or `== <expected balance>`; see [Balance assertions](#balance-assertions).
 
 ## Amounts
 
@@ -247,11 +248,13 @@ ledg checks it whenever it reads the journal. On a posting:
 Or as a directive:
 
 ```
-2024-01-31 assert Asset.Checking 2495.64 USD
+2024-01-31 assert Asset.Checking = 2495.64 USD
 ```
 
-[Balance assertions](balance-assertions.md) explains what is compared and
-when.
+`=` checks the real balance on a real posting and the virtual balance on a
+virtual one; `==` checks the total of both. In a directive, `[Account] =`
+checks the virtual balance. [Balance assertions](balance-assertions.md)
+explains what is compared and when.
 
 ## Events
 

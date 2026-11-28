@@ -205,7 +205,7 @@ describe('LedgLanguageServer', () => {
     const hover = await client.request<Hover>('textDocument/hover', {
       textDocument: { uri: pathToUri(JAN) }, position: { line: 1, character: 22 },
     });
-    expect(hover.contents.value).toBe('**Balance assertion fails**\n\nExpected `13.00`\n\nBalance `12.00`, difference `-1.00`');
+    expect(hover.contents.value).toBe('**Balance assertion fails**\n\nExpected `13.00`\n\nReal balance `12.00`, difference `-1.00`');
 
     const cleared = client.nextDiagnostics(JAN);
     client.change(JAN, 7, JAN_TEXT);

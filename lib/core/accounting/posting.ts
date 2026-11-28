@@ -1,7 +1,7 @@
 import { SourceDescriptor } from "../data/sourceDescriptor.ts";
 import { Account, AccountIdentifier } from "./account.ts";
 import { Amount } from "./amount.ts";
-import { TransactionID } from "./types.ts";
+import { BalanceAssertionOperator, TransactionID } from "./types.ts";
 import { LedgObject, LedgObjectBuilder, Metadata, UUID } from "../data/ledgObject.ts";
 import { isOk, Maybe, Ok, Result, timestamp } from "../types.ts";
 import { AccountAssignmentError, AccountManager } from "./accountManager.ts";
@@ -20,7 +20,16 @@ export class Posting implements LedgObject {
     public readonly metadata: Metadata = {},
     /** Expected balance of the account after this posting, if asserted. */
     public readonly balanceAssertion: Amount | undefined = undefined,
+    public readonly balanceAssertionOperator: BalanceAssertionOperator = "=",
   ) {}
+
+  /**
+   * Whether the account is in brackets, or the posting or its transaction has
+   * `virt: true`.
+   */
+  get isVirtual(): boolean {
+    return this.metadata.virt === true;
+  }
 }
 
 export class BoundPosting extends Posting {
@@ -40,6 +49,7 @@ export class BoundPosting extends Posting {
       posting.source,
       posting.metadata,
       posting.balanceAssertion,
+      posting.balanceAssertionOperator,
     );
 
     this.transaction = transaction;
@@ -53,6 +63,7 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
   protected amountString?: string;
   protected balanceAssertion?: Amount;
   protected balanceAssertionString?: string;
+  protected balanceAssertionOperator: BalanceAssertionOperator = "=";
   public accountManager?: AccountManager
 
   constructor(
@@ -82,6 +93,9 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
   }
   public getBalanceAssertion() {
     return this.balanceAssertion;
+  }
+  public getBalanceAssertionOperator() {
+    return this.balanceAssertionOperator;
   }
   public getBalanceAssertionString() {
     return this.balanceAssertionString;
@@ -129,8 +143,9 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
   }
 
   /** Expression of the account's expected balance after this posting. */
-  withBalanceAssertionString(balanceAssertionString: string): this {
+  withBalanceAssertionString(balanceAssertionString: string, operator: BalanceAssertionOperator = "="): this {
     this.balanceAssertionString = balanceAssertionString;
+    this.balanceAssertionOperator = operator;
     return this;
   }
 
@@ -189,6 +204,7 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
       this.source,
       this.metadata,
       this.balanceAssertion,
+      this.balanceAssertionOperator,
     );
   }
 }

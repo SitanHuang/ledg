@@ -89,7 +89,7 @@ Create `book.ledg`:
   	Liability.Card	154.36 USD = 0 USD
   	Asset.Checking
 
-2024-01-31 assert Asset.Checking 2495.64 USD
+2024-01-31 assert Asset.Checking = 2495.64 USD
 ```
 
 Each posting line is two spaces, a tab, the account, a tab and the amount.

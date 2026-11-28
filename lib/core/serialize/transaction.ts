@@ -1,6 +1,7 @@
 import { Account } from "../accounting/account.ts";
 import { Amount, AmountFormatOptions } from "../accounting/amount.ts";
 import { Transaction } from "../accounting/transaction.ts";
+import { BalanceAssertionOperator } from "../accounting/types.ts";
 import { Metadata, MetadataReservedKey } from "../data/ledgObject.ts";
 import { RationalFormatOptions } from "../math/rational.ts";
 import { LINE_ENDING } from "../parsing/journal/inputStreamJournalReader.ts";
@@ -107,9 +108,11 @@ export function serializeTransaction(
   } else if (txn.accountClosed) {
     builder.push(' close ', sanitizeAccount(txn.accountClosed, opts));
   } else if (txn.balanceAssertion) {
+    const { account, virtual, operator, expected } = txn.balanceAssertion;
+    const accountText = sanitizeAccount(account, opts);
     builder.push(
-      ' assert ', sanitizeAccount(txn.balanceAssertion.account, opts),
-      ' ', serializeAssertedAmount(txn.balanceAssertion.expected, useSourceText, amountFormat),
+      ' assert ', virtual ? `[${accountText}]` : accountText,
+      ' ', operator, ' ', serializeAssertedAmount(expected, useSourceText, amountFormat),
     );
   } else if (txn.description.length) {
     builder.push(' ', txn.description);
@@ -119,16 +122,18 @@ export function serializeTransaction(
 
   serializeModifiers(builder, txn.metadata, opts);
 
-  // hledger and Ledger assert balances on postings, so an assert directive
+  // hledger asserts balances on postings, so an assert directive
   // becomes a zero posting that asserts the balance
   if (ledgerCompatible && txn.balanceAssertion) {
-    const { account, expected } = txn.balanceAssertion;
+    const { account, virtual, operator, expected } = txn.balanceAssertion;
+    const accountText = sanitizeAccount(account, opts);
     const assertedText = serializeAssertedAmount(expected, useSourceText, amountFormat);
 
-    if (expected.getEntries().length <= 1) {
-      builder.push('  ', sanitizeAccount(account, opts), '  0 == ', assertedText, LN);
+    if (hasLedgerEquivalent(operator, expected)) {
+      builder.push('  ', accountText, '  0 == ', assertedText, LN);
     } else {
-      builder.push('  ; ledg balance assertion: ', sanitizeAccount(account, opts), ' ', assertedText, LN);
+      builder.push('  ; ledg balance assertion: ', virtual ? `[${accountText}]` : accountText,
+        ' ', operator, ' ', assertedText, LN);
     }
   }
 
@@ -162,12 +167,11 @@ export function serializeTransaction(
 
     const assertionText = assertion && serializeAssertedAmount(assertion, useSourceText, amountFormat);
 
-    // hledger's "==" also asserts that no other commodity is held, matching
-    // ledg's assertions, but only for a single commodity
-    const ledgerAssertion = ledgerCompatible && assertion && assertion.getEntries().length <= 1;
+    const operator = posting.balanceAssertionOperator;
+    const ledgerAssertion = ledgerCompatible && assertion && hasLedgerEquivalent(operator, assertion);
 
     if (assertionText && !ledgerCompatible) {
-      builder.push(amountText ? ' = ' : '= ', assertionText);
+      builder.push(amountText ? ` ${operator} ` : `${operator} `, assertionText);
     } else if (assertionText && ledgerAssertion) {
       builder.push(' == ', assertionText);
     }
@@ -179,7 +183,7 @@ export function serializeTransaction(
     }
 
     if (assertionText && ledgerCompatible && !ledgerAssertion) {
-      builder.push('  ; ledg balance assertion: ', assertionText, LN);
+      builder.push('  ; ledg balance assertion: ', operator, ' ', assertionText, LN);
     }
 
     const pendingHeader = posting.metadata.pending === true && txn.metadata.pending !== posting.metadata.pending;
@@ -211,6 +215,15 @@ export function serializeTransaction(
   }
 
   return builder.join("");
+}
+
+/**
+ * Whether the assertion can be written as hledger's "==", which counts real
+ * and virtual postings and requires that no other commodity is held: true for
+ * ledg's "==" with at most one commodity.
+ */
+function hasLedgerEquivalent(operator: BalanceAssertionOperator, expected: Amount): boolean {
+  return operator === "==" && expected.getEntries().length <= 1;
 }
 
 function serializeAssertedAmount(amount: Amount, useSourceText: boolean | undefined, amountFormat: RationalFormatOptions) {

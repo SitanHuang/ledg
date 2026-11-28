@@ -85,7 +85,8 @@ describe('completeAccount', () => {
 
   it('completes the account of assert directives, but not their amount', () => {
     expect(items('2024-01-01=2024-01-02 assert Expense.R').map(item => item.label)).toEqual(['Rent']);
-    expect(complete('2024-01-01 assert Expense.Rent 5')).toBeNull();
+    expect(complete('2024-01-01 assert Expense.Rent = 5')).toBeNull();
+    expect(items('2024-01-01 assert [Expense.R').map(item => item.label)).toEqual(['Rent']);
   });
 
   it('marks and ranks accounts that are not open last', () => {

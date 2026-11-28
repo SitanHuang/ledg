@@ -11,7 +11,7 @@ import { SourceDescriptor } from "../../data/sourceDescriptor.ts";
 import { SourceableError } from "../../errors.ts";
 import { hasResult, isOk, Maybe, Ok, timestamp } from "../../types.ts";
 import { JournalReader } from "./journalReader.ts";
-import { parsePostingLine } from "./postingLine.ts";
+import { parseAssertDirectiveBody, parsePostingLine } from "./postingLine.ts";
 
 export class InputStreamSourceDescriptor implements SourceDescriptor {
 
@@ -396,7 +396,7 @@ export class InputStreamJournalReader extends JournalReader {
     posting.withAmountString(postingLine.amount ?? "");
 
     if (postingLine.assertion !== undefined) {
-      posting.withBalanceAssertionString(postingLine.assertion);
+      posting.withBalanceAssertionString(postingLine.assertion, postingLine.assertionOperator);
     }
 
     currentTxn.appendPostingBuilder(posting);
@@ -522,15 +522,13 @@ export class InputStreamJournalReader extends JournalReader {
 
       txn.withAccountClosed(desc.substring(6).trim());
     } else if (desc.startsWith("assert ")) {
-      // assert <account> <value expression>
-      const rest = desc.substring(7).trim();
-      const accountEnd = rest.search(/\s/);
-
-      if (accountEnd < 0) {
-        return this.raiseError(line, "Balance assertion directives require an account and an amount.");
+      // assert <account> =|== <value expression>
+      const body = parseAssertDirectiveBody(desc.substring(7));
+      if (!hasResult(body)) {
+        return this.raiseError(line, body.message);
       }
 
-      txn.withBalanceAssertion(rest.substring(0, accountEnd), rest.substring(accountEnd).trim());
+      txn.withBalanceAssertion(body.account, body.assertion, body.operator, body.virtual);
     } else {
       if (desc.startsWith("! ")) {
         metadata.pending = true;

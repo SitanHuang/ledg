@@ -18,10 +18,11 @@ describe('accountAt', () => {
   });
 
   it('finds the account of assert directives, before the amount', () => {
-    const line = '2024-01-01=2024-01-02 assert Asset.Cash [5 USD] * 2 #abcdefgh';
+    const line = '2024-01-01=2024-01-02 assert Asset.Cash = [5 USD] * 2 #abcdefgh';
 
     expect(accountAt(line, 30)).toMatchObject({ start: 29, end: 39, text: 'Asset.Cash', inPosting: false });
-    expect(accountAt(line, 42)).toBeUndefined();
+    expect(accountAt(line, 44)).toBeUndefined();
+    expect(accountAt('2024-01-01 assert [Asset.Cash] = 0', 20)).toMatchObject({ start: 19, end: 29, text: 'Asset.Cash' });
   });
 
   it('finds the account of a posting with a balance assertion', () => {
@@ -36,6 +37,7 @@ describe('accountBeingTyped', () => {
 
   it('skips the opening bracket of a virtual posting', () => {
     expect(accountBeingTyped('  \t[Asset]', 7)).toMatchObject({ start: 4, end: 9, text: 'Ass' });
+    expect(accountBeingTyped('2024-01-01 assert [Asset]', 22)).toMatchObject({ start: 19, end: 24, text: 'Ass' });
   });
 });
 

@@ -1,6 +1,6 @@
 import { SourceDescriptor } from "../data/sourceDescriptor.ts";
 import { BoundPosting, Posting, PostingBuilder } from "./posting.ts";
-import { TransactionID } from "./types.ts";
+import { BalanceAssertionOperator, TransactionID } from "./types.ts";
 import { LedgObject, LedgObjectBuilder, Metadata } from "../data/ledgObject.ts";
 import { isOk, Maybe, Ok, Result, timestamp } from "../types.ts";
 import { TransactionAutoBalanceError, TransactionAutoBalancer } from "./transactionAutoBalancer.ts";
@@ -10,10 +10,13 @@ import { Amount } from "./amount.ts";
 
 /**
  * An "assert" directive: the account's expected balance at the transaction's
- * date (and, separately, at its date2).
+ * date (and, separately, at its date2). `virtual` is set when the account is
+ * written in brackets, which makes "=" assert the balance of virtual postings.
  */
 export interface BalanceAssertionDirective {
   readonly account: AccountIdentifier;
+  readonly virtual: boolean;
+  readonly operator: BalanceAssertionOperator;
   readonly expected: Amount;
 }
 
@@ -31,7 +34,7 @@ export class Transaction implements LedgObject {
     public readonly accountOpened: AccountIdentifier | undefined = undefined,
     // Below is only for "close xxxx" directives
     public readonly accountClosed: AccountIdentifier | undefined = undefined,
-    // Below is only for "assert xxxx <amount>" directives
+    // Below is only for "assert xxxx =|== <amount>" directives
     public readonly balanceAssertion: BalanceAssertionDirective | undefined = undefined,
   ) {}
 };
@@ -42,6 +45,8 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
   public accountClosed: AccountIdentifier | undefined = undefined;
   public balanceAssertion: {
     account: AccountIdentifier;
+    virtual: boolean;
+    operator: BalanceAssertionOperator;
     amountString: string;
     expected?: Amount;
   } | undefined = undefined;
@@ -64,8 +69,13 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
     this.accountClosed = accountClosed;
     return this;
   }
-  withBalanceAssertion(account: AccountIdentifier, amountString: string): this {
-    this.balanceAssertion = { account, amountString };
+  withBalanceAssertion(
+    account: AccountIdentifier,
+    amountString: string,
+    operator: BalanceAssertionOperator = "=",
+    virtual = false,
+  ): this {
+    this.balanceAssertion = { account, virtual, operator, amountString };
     return this;
   }
   withBalanceAssertionAmount(expected: Amount): this {
@@ -209,6 +219,8 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
       this.accountClosed,
       this.balanceAssertion && {
         account: this.balanceAssertion.account,
+        virtual: this.balanceAssertion.virtual,
+        operator: this.balanceAssertion.operator,
         expected: this.balanceAssertion.expected!,
       },
     );

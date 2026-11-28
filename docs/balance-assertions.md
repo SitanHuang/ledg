@@ -8,6 +8,7 @@ statements, and to find mistakes close to where they were made.
 `⇥` stands for a tab, as in [Journal format](journal.md).
 
 - [Writing assertions](#writing-assertions)
+- [Real, virtual and total balances](#real-virtual-and-total-balances)
 - [What is compared](#what-is-compared)
 - [Which postings count](#which-postings-count)
 - [Primary and auxiliary dates](#primary-and-auxiliary-dates)
@@ -46,32 +47,76 @@ transaction.
 
 ### As a directive
 
-The `assert` directive states a balance on its own line, without postings:
+The `assert` directive states a balance on its own line, without postings.
+The account is followed by `=` and the expected balance:
 
 ```
-2024-01-31 assert Asset.Checking 2495.64 USD
-2024-01-31 assert Asset.Wallet [20 USD] + [1500 JPY]
+2024-01-31 assert Asset.Checking = 2495.64 USD
+2024-01-31 assert Asset.Wallet = [20 USD] + [1500 JPY]
 ```
 
 In both forms, the expected balance is a
-[value expression](journal.md#value-expressions).
+[value expression](journal.md#value-expressions). Either form may use `==`
+instead of `=`; see the next section.
+
+## Real, virtual and total balances
+
+A posting is [virtual](journal.md#postings) when its account is in brackets,
+or when it or its transaction has the metadata `virt: true`. An account has a
+real balance, the sum of its real postings, and a virtual balance, the sum of
+its virtual postings. The two together are its total balance. The operator
+decides which of the three an assertion checks:
+
+- `=` on a real posting checks the real balance, and on a virtual posting the
+  virtual balance.
+- `==` checks the total balance, on any posting.
+
+A directive has no posting of its own. Brackets around the account make it
+behave like a virtual posting:
+
+| Directive | Checks |
+|---|---|
+| `assert Asset.Checking = …` | the real balance |
+| `assert [Asset.Checking] = …` | the virtual balance |
+| `assert Asset.Checking == …` | the total balance |
+| `assert [Asset.Checking] == …` | the total balance |
+
+A bank statement shows the real balance, so most assertions use `=` without
+brackets. Here a virtual transaction sets aside 1500 USD of the checking
+account:
+
+```
+2024-01-01 Minimum balance
+  ; virt: true
+  ⇥Asset.Checking⇥-1500 USD
+  ⇥Asset.Reserved
+
+; the statement balance
+2024-01-31 assert Asset.Checking = 2495.64 USD
+
+2024-01-31 assert [Asset.Checking] = -1500 USD
+2024-01-31 assert Asset.Checking == 995.64 USD
+2024-01-31 assert [Asset.Reserved] = 1500 USD
+```
 
 ## What is compared
 
 An assertion compares the balance of exactly one account with the expected
 amount:
 
-- **Single account.** Subaccounts are not included: `assert Asset 0` says
+- **Single account.** Subaccounts are not included: `assert Asset = 0` says
   nothing about `Asset.Checking`.
 - **All currencies.** Each currency of the expected amount must match, and
   any other currency the account holds must be zero. If the wallet also holds
-  yen, `assert Asset.Wallet 20 USD` fails.
+  yen, `assert Asset.Wallet = 20 USD` fails.
 - **Exact comparison.** There is no rounding and no tolerance. When postings
   are calculated, as in `[100 USD] / 3`, the balance can have more decimals
   than a statement shows; write the expected amount as an expression, or round
   the postings.
 - **No conversion.** Prices are not used.
-- **Virtual and pending postings** are included.
+- **Pending postings** count like any other.
+- **Report options do not apply.** `--real`, `--cleared` and `--pending`
+  change reports, not assertions.
 
 ## Which postings count
 
@@ -96,7 +141,7 @@ you add these entries to the end of the journal from
 
 ; Counts neither the paycheck, which is dated later,
 ; nor the bonus, which is read later.
-2024-01-31 assert Asset.Checking 2495.64 USD
+2024-01-31 assert Asset.Checking = 2495.64 USD
 
 2024-01-31 Bonus
   ⇥Asset.Checking⇥50 USD
@@ -109,7 +154,7 @@ assertion after the last entry of that day, or give it a time at the end of
 the day:
 
 ```
-2024-01-31 23:59:59 assert Asset.Checking 2495.64 USD
+2024-01-31 23:59:59 assert Asset.Checking = 2495.64 USD
 ```
 
 A posting with its own [posting date](journal.md#dates) counts by that date,
@@ -132,15 +177,19 @@ postings. When they disagree, the error shows which check failed.
 
 ## Closing an account
 
-Closing an account asserts that its balance is zero, in every currency and by
-both dates, at the moment of closing. It follows the rules above, and the
-postings of the closing transaction count:
+Closing an account asserts that its real balance and its virtual balance are
+both zero, in every currency and by both dates, at the moment of closing. It
+follows the rules above, and the postings of the closing transaction count:
 
 ```
 2025-06-30 close Asset.Checking
   ⇥Asset.Checking⇥-12.40 USD
   ⇥Asset.Savings
 ```
+
+The two balances are checked separately: an account with 1500 USD in real
+postings and -1500 USD in virtual ones has a total of zero, but cannot be
+closed until both are zero.
 
 A posting into the account after the close, including one at the same instant
 read after it, is an error (`Account "Asset.Checking" is closed.`).
@@ -153,10 +202,10 @@ balance, with a running total:
 
 ```
 Error: Error in "book.ledg: Error committing TransactionBuilder. (Line 31)
-2024-01-31 assert Asset.Checking 2500 USD
+2024-01-31 assert Asset.Checking = 2500 USD
 Caused by:
-  Error: Balance assertion for "Asset.Checking" failed: expected 2500 USD, but the balance is 2495.64 USD (difference -4.36 USD).
-Last postings by date and date2:
+  Error: Balance assertion for "Asset.Checking" failed: expected 2500 USD, but the real balance is 2495.64 USD (difference -4.36 USD).
+Last real postings by date and date2:
   2024-01-01  Opening balance    +1200 USD     1200 USD
   2024-01-05  Rent                -950 USD      250 USD
   2024-01-15  Paycheck           +2400 USD     2650 USD
@@ -164,7 +213,12 @@ Last postings by date and date2:
 ```
 
 When only one check fails, or the two checks list different postings, they
-are shown separately ("by date", "by date2").
+are shown separately ("by date", "by date2"). When the account has virtual
+postings, the line after the failure message gives the real and virtual sums:
+
+```
+Real postings sum to 2495.64 USD and virtual postings to -1500 USD, a total of 995.64 USD.
+```
 
 In an editor with the language server, the failing line is marked as you type,
 and hovering the expected amount shows whether the assertion holds, and the
@@ -172,9 +226,15 @@ balance it is compared with. See [Editors](editors.md).
 
 ## Compared with hledger
 
-- ledg's assertions are like hledger's `==`: the account alone, with no other
-  currencies. ledg allows several currencies in one assertion.
-- Assertions including subaccounts (`=*`), single-currency assertions (`=`),
-  and balance assignments are not supported.
+- In hledger, `=` checks one commodity, and `==` also requires that the
+  account holds no other. In ledg, both check every currency; they differ in
+  which postings count.
+- hledger always counts virtual postings. So ledg's `==` with one currency
+  means the same as hledger's `==`, and ledg's `=` has no hledger equivalent.
+- `ledg print --ledger` writes `==` assertions in one currency as hledger
+  `==`, and the others as comments.
+- ledg allows several currencies in one assertion.
+- Assertions including subaccounts (`=*`, `==*`), assertions that ignore other
+  currencies, and balance assignments are not supported.
 - The order is the same as hledger's: by date, then in the order read. ledg
   also orders by time, and checks posting dates and auxiliary dates.

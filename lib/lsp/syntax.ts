@@ -1,15 +1,17 @@
-import { parsePostingLine, POSTING_INDENT } from "../core/parsing/journal/postingLine.ts";
+import { parseAssertDirectiveBody, parsePostingLine, POSTING_INDENT } from "../core/parsing/journal/postingLine.ts";
 import { hasResult, timestamp } from "../core/types.ts";
 
 /**
  * Where accounts appear in a journal line, relative to a cursor:
  *
  *   posting lines   (2 spaces)[description](TAB)[account](TAB)[amount]
- *   directives      YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] open|close|assert Account
+ *   directives      YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] open|close Account
+ *                   YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] assert Account|[Account] =|== amount
  */
 
 const DIRECTIVE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+(?:open|close|assert)\s+/;
-const ASSERT_DIRECTIVE = /^(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+assert\s+\S+\s+)(.*?)\s*(?:#[A-Za-z0-9]{8})?\s*$/;
+const ASSERT_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+assert\s+/;
+const UUID_SUFFIX = /\s*(?:#[A-Za-z0-9]{8})?\s*$/;
 const OPEN_DIRECTIVE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+open\s+(\S+)/;
 const TRANSACTION_HEADER = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?/;
 
@@ -37,8 +39,8 @@ export function accountAt(line: string, character: number): AccountSpan | undefi
   } else {
     const prefix = DIRECTIVE_PREFIX.exec(line);
     if (prefix) {
-      const start = prefix[0].length;
-      const text = /^\S*/.exec(line.substring(start))![0];
+      const start = prefix[0].length + (line[prefix[0].length] === '[' ? 1 : 0);
+      const text = /^[^\s\]]*/.exec(line.substring(start))![0];
       span = { start, end: start + text.length, text, inPosting: false };
     }
   }
@@ -64,6 +66,7 @@ export function accountBeingTyped(line: string, character: number): AccountSpan 
     const prefix = DIRECTIVE_PREFIX.exec(before);
     if (!prefix) return undefined;
     start = prefix[0].length;
+    if (line[start] === '[') start++;
     inPosting = false;
   }
 
@@ -101,10 +104,13 @@ export function valueSpanAt(line: string, character: number): ValueSpan | undefi
       }
     }
   } else {
-    const match = ASSERT_DIRECTIVE.exec(line);
-    if (match?.[2]) {
-      const start = match[1].length;
-      spans.push({ start, end: start + match[2].length, text: match[2], kind: "assertion", directive: true });
+    const prefix = ASSERT_PREFIX.exec(line);
+    if (prefix) {
+      const offset = prefix[0].length;
+      const body = parseAssertDirectiveBody(line.substring(offset).replace(UUID_SUFFIX, ""), offset);
+      if (hasResult(body)) {
+        spans.push({ start: body.assertionStart, end: body.assertionEnd, text: body.assertion, kind: "assertion", directive: true });
+      }
     }
   }
 

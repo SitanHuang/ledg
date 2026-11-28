@@ -90,7 +90,7 @@ export class AddCommand extends LedgCommand {
     super(
       "add",
       "Append a transaction to file. Wrap account glob in brackets (\"[...]\") for virtual postings.",
-      "<txn desc> [ [<account glob> [desc:<posting desc>] <amount expr>[ = <balance>]] ... ] [<account glob> [desc:<posting desc>] [amount expr][ = <balance>]]]"
+      "<txn desc> [ [<account glob> [desc:<posting desc>] <amount expr>[ =|== <balance>]] ... ] [<account glob> [desc:<posting desc>] [amount expr][ =|== <balance>]]]"
     );
   }
 
@@ -297,7 +297,7 @@ export class AddCommand extends LedgCommand {
       }
 
       // Per spec, when user leaves empty, it is "". The amount may end in a
-      // balance assertion, as in journal files: "<amount expr> = <balance>"
+      // balance assertion, as in journal files: "<amount expr> =|== <balance>"
       const amount = splitBalanceAssertion(lookahead ?? "");
       if (amount instanceof Error) {
         return amount;
@@ -305,7 +305,7 @@ export class AddCommand extends LedgCommand {
 
       posting.withAmountString(amount.amount);
       if (amount.assertion !== undefined) {
-        posting.withBalanceAssertionString(amount.assertion);
+        posting.withBalanceAssertionString(amount.assertion, amount.operator);
       }
 
       txnBuilder.appendPostingBuilder(posting);
