@@ -18,6 +18,8 @@ Language support for [ledg](https://github.com/SitanHuang/ledg) journals
 - hover an account for its balance through the transaction's date
 - go to definition jumps to an account's `open` directive
 - Format Document normalizes postings written with spaces
+- Toggle Line Comment (<kbd>Ctrl</kbd>+<kbd>/</kbd>) puts `; ` in the first
+  column; after the two-space indentation, `;` would start metadata instead
 - status bar: the journal file being compiled, its size and compile time;
   click it to choose another journal file
 

@@ -1,7 +1,4 @@
 {
-  "comments": {
-    "lineComment": ";"
-  },
   "brackets": [
     ["[", "]"],
     ["(", ")"],
