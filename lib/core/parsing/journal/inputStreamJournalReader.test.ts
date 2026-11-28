@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, describe, expect, it } from 'vitest';
 import { TransactionBuilder } from '../../accounting/transaction.ts';
@@ -217,6 +217,44 @@ include inc2.ledg
       const reader = new InputStreamJournalReader({ filePath: path, sourceModifiable: false });
       await readAll(reader);
     }).rejects.toThrow();
+  });
+
+  it('reads the root and included files from streamProvider when it supplies them', async () => {
+    const dir = '~testout/InputStreamJournalReader.provider/';
+    mkdirSync(dir, { recursive: true });
+
+    const files = {
+      main: resolve(dir, 'main.ledg'),
+      inc1: resolve(dir, 'inc1.ledg'),
+      inc2: resolve(dir, 'inc2.ledg'),
+    };
+
+    writeFileSync(files.main, 'include inc*.ledg\n2024-01-03 txn main on disk\n');
+    writeFileSync(files.inc1, '2024-01-01 txn inc1 on disk\n');
+    writeFileSync(files.inc2, '2024-01-02 txn inc2 on disk\n');
+
+    const overlays: Record<string, string> = {
+      [files.main]: 'include inc*.ledg\n2024-01-03 txn main unsaved\n',
+      [files.inc2]: '2024-01-02 txn inc2 unsaved\n',
+    };
+    const requested: string[] = [];
+
+    const reader = new InputStreamJournalReader({
+      filePath: files.main,
+      sourceModifiable: false,
+      streamProvider: (filePath) => {
+        requested.push(filePath);
+        return filePath in overlays ? Readable.from([overlays[filePath]]) : undefined;
+      },
+    });
+    const txns = await readAll(reader);
+
+    expect(txns.map(t => t.description)).toEqual([
+      'txn inc1 on disk',
+      'txn inc2 unsaved',
+      'txn main unsaved',
+    ]);
+    expect(requested).toEqual([files.main, files.inc1, files.inc2]);
   });
 
   it('expands a glob pattern (*.ledg) lexicographically and walks it in DFS order', async () => {
