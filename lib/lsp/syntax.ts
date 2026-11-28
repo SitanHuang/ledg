@@ -9,6 +9,7 @@ import { hasResult, timestamp } from "../core/types.ts";
  */
 
 const DIRECTIVE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+(?:open|close|assert)\s+/;
+const ASSERT_DIRECTIVE = /^(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+assert\s+\S+\s+)(.*?)\s*(?:#[A-Za-z0-9]{8})?\s*$/;
 const OPEN_DIRECTIVE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+open\s+(\S+)/;
 const TRANSACTION_HEADER = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?/;
 
@@ -72,6 +73,42 @@ export function accountBeingTyped(line: string, character: number): AccountSpan 
 
   const end = character + /^[^\s\]]*/.exec(line.substring(character))![0].length;
   return { start, end, text: line.substring(start, character), inPosting };
+}
+
+export interface ValueSpan {
+  /** 0-based offsets of the expression within the line (end-exclusive). */
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  /** A posting amount, or the expected balance of a balance assertion. */
+  readonly kind: "amount" | "assertion";
+  /** True for an `assert` directive, false for a posting. */
+  readonly directive: boolean;
+}
+
+/** The amount or balance assertion expression under `character`, if any. */
+export function valueSpanAt(line: string, character: number): ValueSpan | undefined {
+  const spans: ValueSpan[] = [];
+
+  if (isPostingLine(line)) {
+    const posting = parsePostingLine(line);
+    if (hasResult(posting)) {
+      if (posting.amount && posting.amountStart !== undefined) {
+        spans.push({ start: posting.amountStart, end: posting.amountEnd!, text: posting.amount, kind: "amount", directive: false });
+      }
+      if (posting.assertion && posting.assertionStart !== undefined) {
+        spans.push({ start: posting.assertionStart, end: posting.assertionEnd!, text: posting.assertion, kind: "assertion", directive: false });
+      }
+    }
+  } else {
+    const match = ASSERT_DIRECTIVE.exec(line);
+    if (match?.[2]) {
+      const start = match[1].length;
+      spans.push({ start, end: start + match[2].length, text: match[2], kind: "assertion", directive: true });
+    }
+  }
+
+  return spans.find(span => character >= span.start && character <= span.end);
 }
 
 /** Date of the transaction that line `lineNumber` belongs to, if any. */

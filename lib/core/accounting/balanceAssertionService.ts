@@ -43,7 +43,7 @@ export class AccountClosureAssertionError extends BalanceAssertionError {
   protected readonly __accountClosureAssertionErrorBrand = undefined;
 }
 
-type View = "date" | "date2";
+export type View = "date" | "date2";
 
 const VIEWS: readonly View[] = ["date", "date2"];
 
@@ -93,6 +93,28 @@ export class BalanceAssertionService {
 
   register(assertion: BalanceAssertion): void {
     this.assertions.push(assertion);
+  }
+
+  /**
+   * The balances an assertion at the given position would compare, by date
+   * and by date2.
+   */
+  balancesAt(
+    account: Account,
+    position: Pick<BalanceAssertion, "date" | "date2" | "order" | "index">,
+  ): Record<View, Amount> {
+    const balances: Record<View, Amount> = { date: Amount.ZERO, date2: Amount.ZERO };
+
+    this.transactionStore.iteratePostingsByAccount(account, (posting) => {
+      for (const view of VIEWS) {
+        const at = { time: position[view], order: position.order, index: position.index };
+        if (comparePositions(postingPosition(posting, view), at) <= 0) {
+          balances[view] = balances[view].plus(posting.amount);
+        }
+      }
+    });
+
+    return balances;
   }
 
   /**

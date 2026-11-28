@@ -9,6 +9,7 @@ import { AmountDisplayPolicy } from "../render/amount.ts";
 import { Book } from "./book.ts";
 import { pathToUri, TextDocument, TextDocuments, uriToPath } from "./documents.ts";
 import { accountDefinitions, hoverAccount } from "./features/accountInfo.ts";
+import { hoverValue } from "./features/valueInfo.ts";
 import { completeAccount } from "./features/completion.ts";
 import { diagnosticForError } from "./features/diagnostics.ts";
 import { formatDocument } from "./features/formatting.ts";
@@ -56,7 +57,7 @@ export interface LedgLanguageServerOptions {
 
 /**
  * Language server for ledg journals: live diagnostics, account completion,
- * hover balances, go to an account's `open` directive, and whitespace
+ * hover balances and resolved amounts, go to an account's `open` directive, and whitespace
  * formatting. Uses full document sync.
  */
 export class LedgLanguageServer {
@@ -126,11 +127,22 @@ export class LedgLanguageServer {
         }))
       .onRequest<TextDocumentPositionParams, unknown>("textDocument/hover", (params) =>
         this.withDocument(params, (document, book) => {
+          const { line, character } = params.position;
+          const amountDisplayPolicy = this.options.amountDisplayPolicy;
+
+          // A journal that failed only its balance assertions still has the
+          // balances that an assertion's hover explains
+          const latest = book.latest ?? book.lastGood;
+          const value = latest && hoverValue(document.lines, line, character, {
+            journal: latest, amountDisplayPolicy, path: document.path,
+          });
+          if (value) return value;
+
           const journal = book.lastGood;
           if (!journal) return null;
-          return hoverAccount(document.lines, params.position.line, params.position.character, {
+          return hoverAccount(document.lines, line, character, {
             journal,
-            amountDisplayPolicy: this.options.amountDisplayPolicy,
+            amountDisplayPolicy,
             dateFormat: this.options.dateFormat,
           });
         }))

@@ -1,4 +1,5 @@
 import { Readable } from "node:stream";
+import { BalanceAssertionError } from "../core/accounting/balanceAssertionService.ts";
 import { Journal } from "../core/data/journal.ts";
 import { InputStreamJournalReader } from "../core/parsing/journal/inputStreamJournalReader.ts";
 import { JournalReaderAdapter } from "../core/pipelines/adapters/journalReaderAdapter.ts";
@@ -10,9 +11,21 @@ import { TextDocuments } from "./documents.ts";
  * A journal rooted at one file, loaded with the editor's unsaved documents in
  * place of their files on disk.
  */
+function failedOnlyAssertions(error: Error): boolean {
+  for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    if (cause instanceof BalanceAssertionError) return true;
+  }
+  return false;
+}
+
 export class Book {
   /** The most recent journal that loaded without errors. */
   lastGood?: Journal;
+  /**
+   * The most recent journal whose transactions were all committed: the last
+   * good one, or a newer one that only failed its balance assertions.
+   */
+  latest?: Journal;
   /** The error of the most recent load, if it failed. */
   error?: Error;
   /** Files read by the most recent load (complete only if it succeeded). */
@@ -72,10 +85,11 @@ export class Book {
     this.loadMs = performance.now() - begin;
 
     if (isOk(result)) {
-      this.lastGood = journal;
+      this.lastGood = this.latest = journal;
       this.error = undefined;
     } else {
       this.error = result;
+      if (failedOnlyAssertions(result)) this.latest = journal;
     }
   }
 }

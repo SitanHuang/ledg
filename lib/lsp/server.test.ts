@@ -193,6 +193,25 @@ describe('LedgLanguageServer', () => {
     expect(hover.contents.value).toContain('Balance through 2024-01-02: `12.00`');
   });
 
+  it('locates a failing balance assertion and explains it on hover', async () => {
+    const diagnostics = client.nextDiagnostics(JAN);
+    client.change(JAN, 6, JAN_TEXT.replace('\t12\n', '\t12 = 13\n'));
+
+    const { diagnostics: [diagnostic] } = await diagnostics;
+    expect(diagnostic.range.start.line).toBe(1);
+    expect(diagnostic.message).toContain('Balance assertion for "Expense.Food" failed');
+
+    // The journal that failed only its assertions still has the balances
+    const hover = await client.request<Hover>('textDocument/hover', {
+      textDocument: { uri: pathToUri(JAN) }, position: { line: 1, character: 22 },
+    });
+    expect(hover.contents.value).toBe('**Balance assertion fails**\n\nExpected `13.00`\n\nBalance `12.00`, difference `-1.00`');
+
+    const cleared = client.nextDiagnostics(JAN);
+    client.change(JAN, 7, JAN_TEXT);
+    await cleared;
+  });
+
   it("goes to an account's open directive", async () => {
     const locations = await client.request<Location[]>('textDocument/definition', {
       textDocument: { uri: pathToUri(JAN) }, position: { line: 2, character: 4 },
