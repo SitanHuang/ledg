@@ -4,12 +4,12 @@
 "   posting lines:   (2 spaces)[description](TAB)[account](TAB)[amount]
 "                    the account is the field between the first and second
 "                    tab, optionally wrapped in brackets for virtual postings
-"   open/close:      YYYY-MM-DD[ HH:MM:SS] open|close Account
+"   directives:      YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] open|close|assert Account
 "
 " Completion offers the segments that may follow the dots typed so far, so
 " "Expenses.Food." completes the children of Expenses.Food.
 
-let s:directive_pattern = '\v^\d{4}-\d\d-\d\d([ T]\d\d:\d\d:\d\d)?\s+(open|close)\s+'
+let s:directive_pattern = '\v^\d{4}-\d\d-\d\d([ T]\d\d:\d\d:\d\d)?(\=\d{4}-\d\d-\d\d([ T]\d\d:\d\d:\d\d)?)?\s+(open|close|assert)\s+'
 
 " Returns the account being typed at byte column {col} (1-based, as from
 " col('.')) of {line}, as {'start': 0-based byte column of the current

@@ -1,8 +1,8 @@
 {
   "name": "ledg",
   "displayName": "ledg",
-  "description": "Syntax highlighting, live diagnostics and account completion for ledg journals.",
-  "version": "0.1.0",
+  "description": "Syntax highlighting, live diagnostics, balance assertions and account completion for ledg journals.",
+  "version": "0.2.0",
   "publisher": "SitanHuang",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {

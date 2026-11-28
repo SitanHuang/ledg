@@ -83,6 +83,11 @@ describe('completeAccount', () => {
     expect(items('2024-01-01 10:00:00 close Expense.R').map(item => item.label)).toEqual(['Rent']);
   });
 
+  it('completes the account of assert directives, but not their amount', () => {
+    expect(items('2024-01-01=2024-01-02 assert Expense.R').map(item => item.label)).toEqual(['Rent']);
+    expect(complete('2024-01-01 assert Expense.Rent 5')).toBeNull();
+  });
+
   it('marks and ranks accounts that are not open last', () => {
     const list = items('  \tExpense.', '', ['Expense.Rent']);
     const rent = list.find(item => item.label === 'Rent')!;

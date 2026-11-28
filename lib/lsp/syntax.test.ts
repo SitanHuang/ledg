@@ -16,6 +16,17 @@ describe('accountAt', () => {
     expect(accountAt('2024-01-01 00:00:01 close Asset.Cash', 30)?.text).toBe('Asset.Cash');
     expect(accountAt('2024-01-01 Groceries', 12)).toBeUndefined();
   });
+
+  it('finds the account of assert directives, before the amount', () => {
+    const line = '2024-01-01=2024-01-02 assert Asset.Cash [5 USD] * 2 #abcdefgh';
+
+    expect(accountAt(line, 30)).toMatchObject({ start: 29, end: 39, text: 'Asset.Cash', inPosting: false });
+    expect(accountAt(line, 42)).toBeUndefined();
+  });
+
+  it('finds the account of a posting with a balance assertion', () => {
+    expect(accountAt('  \tAsset.Cash\t5 USD = 10 USD', 5)?.text).toBe('Asset.Cash');
+  });
 });
 
 describe('accountBeingTyped', () => {

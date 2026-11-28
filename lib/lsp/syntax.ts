@@ -5,10 +5,10 @@ import { hasResult, timestamp } from "../core/types.ts";
  * Where accounts appear in a journal line, relative to a cursor:
  *
  *   posting lines   (2 spaces)[description](TAB)[account](TAB)[amount]
- *   directives      YYYY-MM-DD[ HH:MM:SS] open|close Account
+ *   directives      YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] open|close|assert Account
  */
 
-const DIRECTIVE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+(?:open|close)\s+/;
+const DIRECTIVE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+(?:open|close|assert)\s+/;
 const OPEN_DIRECTIVE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+open\s+(\S+)/;
 const TRANSACTION_HEADER = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?/;
 
