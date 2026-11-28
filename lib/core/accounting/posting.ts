@@ -86,6 +86,17 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
     return this;
   }
 
+  /**
+   * Read order of the posting's transaction, which places the posting among
+   * account events at the same instant (see AccountAssignableObject).
+   */
+  public insertionOrder?: number;
+
+  withInsertionOrder(insertionOrder: number): this {
+    this.insertionOrder = insertionOrder;
+    return this;
+  }
+
   withTransactionID(transactionID: TransactionID): this {
     this.transactionID = transactionID;
     return this;

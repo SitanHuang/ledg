@@ -1,6 +1,5 @@
 import { isNone, None, Ok, OkType, Optional, Result, timestamp, unwrap } from "../types.ts";
 import { Account, AccountIdentifier } from "./account.ts";
-import { BalanceAssertionService } from "./balanceAssertionService.ts";
 
 export class AccountAssignmentError extends Error {
   protected readonly __accountAssignmentErrorBrand = undefined;
@@ -14,10 +13,12 @@ export const ACCOUNT_UNOPEN: AccountStatus = "unopen";
 export interface AccountAssignableObject {
   date?: timestamp;
   date2?: timestamp;
-}
-
-export class AccountClosureAssertionError extends Error {
-  protected readonly __accountClosureAssertionErrorBrand = undefined;
+  /**
+   * Read order of the transaction the object belongs to; breaks ties with
+   * account events at the same instant. When omitted, the object is ordered
+   * after every event at its instant.
+   */
+  insertionOrder?: number;
 }
 
 /**
@@ -32,6 +33,11 @@ export class AccountClosureAssertionError extends Error {
  * Account events may be inserted in NON-MONOTONIC order.
  *
  * Co-incident events are illegal.
+ *
+ * Events and postings are ordered by time, then by the read order of their
+ * transactions. An open takes effect at its own position, so that the opening
+ * transaction may post to the account; a close takes effect right after its
+ * own position, so that the closing transaction may post to the account too.
  */
 export abstract class AccountManager {
   abstract getAccountsList(): readonly Account[];
@@ -41,20 +47,21 @@ export abstract class AccountManager {
   /**
    * Opens an unopened account or reopens a closed account. Returns None if
    * account is already open.
+   *
+   * @param order read order of the opening transaction
    */
-  abstract openAccount(identifier: AccountIdentifier, time: timestamp): Optional<OkType>;
+  abstract openAccount(identifier: AccountIdentifier, time: timestamp, order?: number): Optional<OkType>;
 
   /**
-   * An account can only be closed if the balance at the time of closure is
-   * **strictly zero** (i.e., zero on all currencies without conversions),
-   * regardless of whether using date/date2 and whether accounting virtual or
-   * real transactions.
+   * Closes an open account. Returns None if the account is not open at `time`,
+   * or if another event of the account co-incides with `time`.
+   *
+   * The balance of a closed account must be strictly zero; that is asserted
+   * separately by the BalanceAssertionService, once all postings are known.
+   *
+   * @param order read order of the closing transaction
    */
-  abstract closeAccount(
-    identifier: AccountIdentifier,
-    time: timestamp,
-    balanceAssertionService: BalanceAssertionService
-  ): Result<Optional<OkType>, AccountClosureAssertionError>;
+  abstract closeAccount(identifier: AccountIdentifier, time: timestamp, order?: number): Optional<OkType>;
 
   getOrOpenAccount(identifier: AccountIdentifier, time: timestamp): Account {
     this.openAccount(identifier, time);
@@ -76,11 +83,15 @@ export abstract class AccountManager {
    * AccountAssignableObject. If an account is partially CLOSED during `from` to `to`, then
    * the method returns CLOSED. The method returns UNOPEN if and only if the
    * entire duration is UNOPEN.
+   *
+   * @param order read order of the object's transaction; when omitted, the
+   *   range starts and ends after every event at `from` and `to`
    */
   abstract getAccountStatusByDateRange(
     identifier: AccountIdentifier,
     from: timestamp,
-    to?: timestamp
+    to?: timestamp,
+    order?: number
   ): AccountStatus;
 
   getAccountStatusByContext(
@@ -92,10 +103,12 @@ export abstract class AccountManager {
 
     objContext.date2 ??= objContext.date;
 
+    const order = objContext.insertionOrder;
+
     if (objContext.date < objContext.date2)
-      return this.getAccountStatusByDateRange(identifier, objContext.date, objContext.date2);
+      return this.getAccountStatusByDateRange(identifier, objContext.date, objContext.date2, order);
     else
-      return this.getAccountStatusByDateRange(identifier, objContext.date2, objContext.date);
+      return this.getAccountStatusByDateRange(identifier, objContext.date2, objContext.date, order);
   }
 
   /**
@@ -108,10 +121,9 @@ export abstract class AccountManager {
    *   - Account closure must be after the latest of date/date2
    *   - Account opening must be before the earliest of date/date2
    *
-   * Because account balance assertions are evaluated at parse time, any
-   * postings written after a previous close directive, regardless of posting
-   * dates, are disallowed. Postings with date/date2 before the previous open
-   * directive are also disallowed for the same reason.
+   * The validations are only complete once every open and close event of the
+   * journal is known; the transaction pipeline therefore registers all account
+   * events before it assigns any posting.
    */
   abstract requestAccountAssignment(
     identifier: AccountIdentifier,
@@ -122,14 +134,26 @@ export abstract class AccountManager {
 
 interface DefaultAccountRecord {
   time: timestamp,
-  type: "open" | "close"
+  type: "open" | "close",
+  order: number,
+}
+
+/**
+ * Whether an event is in effect at position (`time`, `order`): an open from
+ * its own position on, a close only after it.
+ */
+function isEventInEffect(ev: DefaultAccountRecord, time: timestamp, order: number): boolean {
+  if (ev.time !== time) return ev.time < time;
+  return ev.type === "open" ? ev.order <= order : ev.order < order;
+}
+
+function isLaterEvent(a: DefaultAccountRecord, b: DefaultAccountRecord): boolean {
+  return a.time > b.time || (a.time === b.time && a.order > b.order);
 }
 
 export class DefaultAccountManager extends AccountManager {
   // For each account identifier, store the Account instance and a timeline of events.
-  // Each event is an object: { time, type } where type is "open" or "close".
-  //
-  // The events MUST be in insertion order at parse time for requestAccountAssignment to work.
+  // Each event is an object: { time, type, order } where type is "open" or "close".
   protected accounts: Map<AccountIdentifier, { account: Account; events: DefaultAccountRecord[] }>;
   protected knownAccounts: Account[];
 
@@ -148,13 +172,13 @@ export class DefaultAccountManager extends AccountManager {
     return entry ? entry.account : None;
   }
 
-  override openAccount(identifier: AccountIdentifier, time: timestamp): Optional<OkType> {
+  override openAccount(identifier: AccountIdentifier, time: timestamp, order = 0): Optional<OkType> {
     const entry = this.accounts.get(identifier);
     if (!entry) {
       // Create new account and record open event.
       const account = new Account(identifier);
 
-      this.accounts.set(identifier, { account, events: [{ time: time, type: "open" }] });
+      this.accounts.set(identifier, { account, events: [{ time, type: "open", order }] });
 
       this.knownAccounts.push(account);
       return Ok;
@@ -175,15 +199,11 @@ export class DefaultAccountManager extends AccountManager {
       }
     }
 
-    events.push({ time: time, type: "open" });
+    events.push({ time, type: "open", order });
     return Ok;
   }
 
-  override closeAccount(
-    identifier: AccountIdentifier,
-    time: timestamp,
-    balanceAssertionService: BalanceAssertionService,
-  ): Result<Optional<OkType>, AccountClosureAssertionError> {
+  override closeAccount(identifier: AccountIdentifier, time: timestamp, order = 0): Optional<OkType> {
     const entry = this.accounts.get(identifier);
     if (!entry) return None; // never opened
 
@@ -194,18 +214,7 @@ export class DefaultAccountManager extends AccountManager {
       return None; // closed / unopened / coincident
     }
 
-    const balance = balanceAssertionService.assertAccountStrictlyZero(entry.account, time);
-
-    // balance must be *strictly* zero at the moment of closure
-    if (balance !== true) {
-      return new AccountClosureAssertionError(
-        `Account "${identifier}" cannot be closed due to non-strictly-zero balance ` +
-        `of [${balance.map(x => x[1].toFractionString() || "ZERO").join("; ")}] ` +
-        `for evaluation methods [${balance.map(x => `"${x[0]}"`).join("; ")}].`
-      );
-    }
-
-    events.push({ time, type: "close" });
+    events.push({ time, type: "close", order });
     return Ok;
   }
 
@@ -288,38 +297,14 @@ export class DefaultAccountManager extends AccountManager {
     }
 
     return account;
-
-    // const entry = this.accounts.get(identifier);
-    // if (!entry || objContext.date === undefined) {
-    //   return new AccountAssignmentError(`Account "${identifier}" was never opened.`);
-    // }
-
-    // const lastEv = entry.events.at(-1)!; // last directive in parse order
-
-    // // refuse anything parsed after a CLOSE
-    // if (lastEv.type === "close") {
-    //   return new AccountAssignmentError(
-    //     "Any postings parsed after the previous CLOSE directive are not allowed. " +
-    //     "This is because closure directives only enforce balance assertions AT PARSE TIME."
-    //   );
-    // }
-
-    // // refuse dates earlier than the previous OPEN
-    // const earliest = objContext.date2 === undefined
-    //     ? objContext.date
-    //     : Math.min(objContext.date, objContext.date2);
-
-    // if (earliest !== undefined && earliest < lastEv.time /* lastEv is OPEN here */) {
-    //   return new AccountAssignmentError(
-    //     "Posting dates preceding the most recently parsed OPEN directive are not allowed. " +
-    //     "This is because closure directives only enforce balance assertions AT PARSE TIME."
-    //   );
-    // }
-
-    // return entry.account;
   }
 
-  override getAccountStatusByDateRange(identifier: AccountIdentifier, from: timestamp, to?: timestamp): AccountStatus {
+  override getAccountStatusByDateRange(
+    identifier: AccountIdentifier,
+    from: timestamp,
+    to?: timestamp,
+    order = Number.POSITIVE_INFINITY,
+  ): AccountStatus {
     const entry = this.accounts.get(identifier);
     if (!entry) {
       return ACCOUNT_UNOPEN;
@@ -336,20 +321,20 @@ export class DefaultAccountManager extends AccountManager {
     const events = entry.events;
     let lastEvent: DefaultAccountRecord | undefined = undefined;
 
-    // Find the latest event at or before 'start'
+    // Find the latest event in effect at 'start'
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
-      if (ev.time <= start && (!lastEvent || ev.time > lastEvent.time)) {
+      if (isEventInEffect(ev, start, order) && (!lastEvent || isLaterEvent(ev, lastEvent))) {
         lastEvent = ev;
       }
     }
     if (!lastEvent) return ACCOUNT_UNOPEN;
 
-    // If the last event before (or at) start is an open, check for a closing event in (start, end]
+    // If the account is open at 'start', check for a close that takes effect by 'end'
     if (lastEvent.type === "open") {
       for (let i = 0; i < events.length; i++) {
         const ev = events[i];
-        if (ev.time > start && ev.time <= end && ev.type === "close") {
+        if (ev.type === "close" && !isEventInEffect(ev, start, order) && isEventInEffect(ev, end, order)) {
           return ACCOUNT_CLOSED;
         }
       }

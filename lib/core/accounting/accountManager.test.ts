@@ -7,44 +7,15 @@ import {
   ACCOUNT_CLOSED,
   ACCOUNT_UNOPEN,
 } from './accountManager.ts';
-import { Optional, Ok, None, OkType } from '../types.ts';
+import { Ok, None } from '../types.ts';
 import { Account } from '../accounting/account.ts';
-import { BalanceAssertionService } from '../accounting/balanceAssertionService.ts';
 import { LedgObject } from '../data/ledgObject.ts';
-import { DefaultTransactionStore } from '../data/transactionStore.ts';
-
-// ShamAccountManager overrides closeAccount to simply add a close event based
-// solely on time-based validation. We'll test closeAccount with
-// BalanceAssertionService probably in the future.
-class ShamAccountManager extends DefaultAccountManager {
-  closeAccount(
-    identifier: string,
-    time: number,
-    _balanceAssertionService: BalanceAssertionService
-  ): Optional<OkType> {
-    const accounts = this.accounts as Map<
-      string,
-      { account: Account; events: { time: number; type: "open" | "close" }[] }
-    >;
-    const entry = accounts.get(identifier);
-    if (!entry) {
-      return new AccountAssignmentError(`Account "${identifier}" was never opened.`);
-    }
-    const currentStatus = this.getAccountStatusByDateRange(identifier, time);
-    if (currentStatus === ACCOUNT_CLOSED) {
-      return None;
-    }
-    entry.events.push({ time, type: "close" });
-    return Ok;
-  }
-}
 
 describe('AccountManager', () => {
-  let accountManager: ShamAccountManager;
-  const dummyBalanceService = new BalanceAssertionService(new DefaultTransactionStore());
+  let accountManager: DefaultAccountManager;
 
   beforeEach(() => {
-    accountManager = new ShamAccountManager();
+    accountManager = new DefaultAccountManager();
   });
 
   it('should create an account on openAccount if not exists', () => {
@@ -66,7 +37,7 @@ describe('AccountManager', () => {
   it('should allow non-monotonic event insertion and compute status correctly', () => {
     let res = accountManager.openAccount("A", 100);
     expect(res).toBe(Ok);
-    res = accountManager.closeAccount("A", 500, dummyBalanceService);
+    res = accountManager.closeAccount("A", 500);
     expect(res).toBe(Ok);
     res = accountManager.openAccount("A", 100);
     expect(res).toBe(None);
@@ -97,7 +68,7 @@ describe('AccountManager', () => {
   it('should correctly evaluate getAccountStatusByDateRange over multiple events', () => {
     // Timeline: open at 100, close at 300, open at 400.
     accountManager.openAccount("A", 100);
-    accountManager.closeAccount("A", 300, dummyBalanceService);
+    accountManager.closeAccount("A", 300);
     accountManager.openAccount("A", 400);
 
     // Interval before any events occur.
@@ -146,7 +117,7 @@ describe('AccountManager', () => {
 
   it('should error on requestAccountAssignment if account is closed', () => {
     accountManager.openAccount("A", 100);
-    accountManager.closeAccount("A", 200, dummyBalanceService);
+    accountManager.closeAccount("A", 200);
     let result = accountManager.requestAccountAssignment("A", { date: 0, date2: 150 } as LedgObject);
     expect(result).toBeInstanceOf(AccountAssignmentError);
     if (result instanceof AccountAssignmentError) {
@@ -181,9 +152,9 @@ describe('AccountManager', () => {
   it('should handle non-monotonic open/close sequences properly', () => {
     // Create an account with events inserted out of order.
     accountManager.openAccount("A", 300);
-    accountManager.closeAccount("A", 400, dummyBalanceService);
+    accountManager.closeAccount("A", 400);
     accountManager.openAccount("A", 200);
-    accountManager.closeAccount("A", 350, dummyBalanceService);
+    accountManager.closeAccount("A", 350);
     // Timeline by timestamp:
     //   t=200: open, t=300: open, t=350: close, t=400: close.
     // At time 250: latest event is at 200 (open) → status open.

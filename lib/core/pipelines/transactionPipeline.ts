@@ -1,6 +1,6 @@
 import { AccountManager } from "../accounting/accountManager.ts";
 import { Amount } from "../accounting/amount.ts";
-import { BalanceAssertionService } from "../accounting/balanceAssertionService.ts";
+import { BalanceAssertionError, BalanceAssertionService } from "../accounting/balanceAssertionService.ts";
 import { Transaction, TransactionBuilder } from "../accounting/transaction.ts";
 import { TransactionAutoBalancer } from "../accounting/transactionAutoBalancer.ts";
 import { TransactionValidationService } from "../accounting/transactionValidationService.ts";
@@ -10,11 +10,11 @@ import { TransactionStore } from "../data/transactionStore.ts";
 import { Rational } from "../math/rational.ts";
 import { AmountParseError } from "../parsing/parseErrors.ts";
 import { ValueExpressionParser } from "../parsing/valueExpressionParser.ts";
-import { Maybe, Ok, isNone, isOk, isSome, timestamp } from "../types.ts";
+import { Maybe, Ok, isNone, isOk, isSome, timestamp, unwrap } from "../types.ts";
 import { CurrencyConversionService } from "../valuation/currencyConversionService.ts";
 import { CurrencyProvider } from "../valuation/currencyProvider.ts";
 import { PriceDirectiveProcessor } from "./priceDirectiveProcessor.ts";
-import { TransactionProcessor } from "./transactionProcessor.ts";
+import { TransactionProcessingError, TransactionProcessor } from "./transactionProcessor.ts";
 
 export class DefaultTransactionPipeline implements TransactionProcessor, PriceDirectiveProcessor {
   constructor(
@@ -43,15 +43,89 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
     );
   }
 
-  processTransaction(builder: TransactionBuilder): Maybe<Error> {
-    builder.attachTransactionValidationService(this.validator);
+  /**
+   * Commits transactions in chronological order, with ties broken by read
+   * order, in three phases:
+   *
+   *   1. account events: every open and close directive, so that the account
+   *      status of any posting is checked against the complete timeline,
+   *      whatever the date of its transaction;
+   *   2. transactions: amounts, auto-balancing, account assignment, insertion;
+   *   3. balance assertions: verified once every posting is known, so that a
+   *      posting dated before an assertion is counted even when its
+   *      transaction is dated after it.
+   */
+  processTransactions(builders: TransactionBuilder[]): Maybe<TransactionProcessingError> {
+    const sorted = [...builders].sort((a, b) => a.date! - b.date! || a.insertionOrder - b.insertionOrder);
 
+    for (const builder of sorted) {
+      const result = this.registerAccountEvents(builder);
+      if (!isOk(result)) {
+        return new TransactionProcessingError(builder.source, result);
+      }
+    }
+
+    for (const builder of sorted) {
+      const result = this.commitTransaction(builder);
+      if (!isOk(result)) {
+        return new TransactionProcessingError(builder.source, result);
+      }
+    }
+
+    const verified = this.balanceAssertionService.verify();
+    if (verified instanceof BalanceAssertionError) {
+      return new TransactionProcessingError(verified.assertion.source, verified);
+    }
+
+    return Ok;
+  }
+
+  private registerAccountEvents(builder: TransactionBuilder): Maybe<Error> {
     if (builder.accountOpened && builder.accountClosed) {
       return new Error("A transaction cannot open and close accounts at the same time.");
     }
 
+    if (!builder.accountOpened && !builder.accountClosed) {
+      return Ok;
+    }
+
+    if (builder.date === undefined) {
+      return new Error("Account open/close directives require a date.");
+    }
+
+    if (builder.accountOpened) {
+      this.accountManager.openAccount(builder.accountOpened, builder.date, builder.insertionOrder);
+      return Ok;
+    }
+
+    const identifier = builder.accountClosed!;
+
+    if (isNone(this.accountManager.closeAccount(identifier, builder.date, builder.insertionOrder))) {
+      return new Error("Account cannot be closed at this time in history.");
+    }
+
+    // A closed account must be strictly zero, including the postings of the
+    // closing transaction itself
+    this.balanceAssertionService.register({
+      kind: "close",
+      account: unwrap(this.accountManager.getAccount(identifier)),
+      date: builder.date,
+      date2: builder.date,
+      order: builder.insertionOrder,
+      index: Number.POSITIVE_INFINITY,
+      expected: Amount.ZERO,
+      source: builder.source,
+    });
+
+    return Ok;
+  }
+
+  private commitTransaction(builder: TransactionBuilder): Maybe<Error> {
+    builder.attachTransactionValidationService(this.validator);
+
     for (const pb of builder.getPostingBuilders()) {
       pb.attachAccountManager(this.accountManager);
+      pb.withInsertionOrder(builder.insertionOrder);
 
       pb.genId();
 
@@ -77,15 +151,6 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
       return balanceMaybe; // TransactionAutoBalanceError
     }
 
-    // We must open accounts before calling build. Delaying until last moment so to minimize accountManager calls
-    if (builder.accountOpened) {
-      if (typeof builder.date === 'undefined') {
-        return new Error("Account name to be opened cannot be empty.");
-      }
-
-      this.accountManager.openAccount(builder.accountOpened, builder.date);
-    }
-
     const txnResult = builder.build();
     if (!isSome(txnResult)) {
       return txnResult; // Build‑time Error
@@ -94,33 +159,7 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
 
     builder.commitChanges(this.commitRegistry);
 
-    if (builder.accountClosed) {
-      if (typeof builder.date === 'undefined') {
-        return new Error("Account name to be opened cannot be empty.");
-      }
-
-      // We need to insert transaction first in case any postings inside this
-      // transaction are required to balance the account to zero
-      const result = this.store.insertTransaction(txn);
-
-      if (!isOk(result)) {
-        return result;
-      }
-
-      const result2 = this.accountManager.closeAccount(builder.accountClosed, builder.date, this.balanceAssertionService);
-
-      if (result2 instanceof Error) {
-        return result2;
-      }
-
-      if (isNone(result2)) {
-        return new Error("Account cannot be closed at this time in history.");
-      }
-
-      return result2;
-    } else {
-      return this.store.insertTransaction(txn);
-    }
+    return this.store.insertTransaction(txn);
   }
 
   processPriceDirective(date: timestamp, cur1Id: string, rateExpr: string): Maybe {

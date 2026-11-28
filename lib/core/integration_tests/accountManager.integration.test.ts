@@ -96,7 +96,7 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
       '2039-01-01 00:00:01 close Asset.Checking.BoA',
       '  \tAsset.Checking.BoA\t -1 * [1 USD] / 3',
       '  \tEquity.OpeningBalance',
-    ]) as Error)).toMatch(/was never opened/);
+    ]) as Error)).toMatch(/cannot be closed.+time/);
     expect(getErrorMessages(await parseSrc([
       '2025-01-01 open Equity.OpeningBalance',
       '2040-01-01 00:00:00 open Asset.Checking.BoA #ffddaazz',
@@ -270,9 +270,13 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
         '  \tnull',
       ];
 
-      // At 2002-01-02 close, balance = +1 → should error
+      // The late debit posts into the closed account
       const err = await parseSrc(events);
       expect(getErrorMessages(err as Error))
+        .toMatch(/Account "test" is closed/i);
+
+      // Without it, the close itself sees balance = +1
+      expect(getErrorMessages(await parseSrc(events.slice(0, -3)) as Error))
         .toMatch(/cannot be closed due to non-strictly-zero balance/i);
     });
 
@@ -332,8 +336,14 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
         '  \ttest\t1',   // credit second → 0
         '  \tnull',
       ];
+      // The credit is read after the close at the same instant, so it posts
+      // into the closed account
       const err = await parseSrc(bad);
       expect(getErrorMessages(err as Error))
+        .toMatch(/Account "test" is closed/i);
+
+      // Without it, the close sees -1
+      expect(getErrorMessages(await parseSrc(bad.slice(0, -3)) as Error))
         .toMatch(/cannot be closed due to non-strictly-zero balance/i);
     });
   });

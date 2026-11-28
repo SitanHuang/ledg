@@ -304,7 +304,10 @@ export class AddCommand extends LedgCommand {
 
     const transactionPipeline = DefaultTransactionPipeline.fromJournal(journal);
 
-    const result = transactionPipeline.processTransaction(txnBuilder);
+    // The new transaction is appended to the journal, so it is read last
+    txnBuilder.withInsertionOrder(journal.transactionStore.size());
+
+    const result = transactionPipeline.processTransactions([txnBuilder]);
 
     if (!isOk(result)) {
       return result;
