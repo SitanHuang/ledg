@@ -1,0 +1,121 @@
+{
+  "name": "ledg",
+  "displayName": "ledg",
+  "description": "Syntax highlighting, live diagnostics and account completion for ledg journals.",
+  "version": "0.1.0",
+  "publisher": "SitanHuang",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SitanHuang/ledg"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ledg",
+        "aliases": [
+          "ledg"
+        ],
+        "extensions": [
+          ".ledg",
+          ".ledg2"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ledg",
+        "scopeName": "source.ledg",
+        "path": "./syntaxes/ledg.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.json.ledg": "json"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "ledg",
+      "properties": {
+        "ledg.serverPath": {
+          "type": "string",
+          "default": "ledg",
+          "description": "The ledg executable; the language server runs as `<serverPath> lsp`."
+        },
+        "ledg.bookFile": {
+          "type": "string",
+          "default": "",
+          "description": "Root journal file (book) for every document, absolute or relative to the workspace folder. When empty, each document uses the `file` of the nearest .ledg2rc above it."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[ledg]": {
+        "editor.insertSpaces": false,
+        "editor.detectIndentation": false,
+        "editor.tabSize": 45,
+        "editor.renderWhitespace": "all",
+        "editor.wordWrap": "off",
+        "editor.wordBasedSuggestions": "off",
+        "editor.suggest.insertMode": "replace",
+        "editor.quickSuggestions": {
+          "other": "on",
+          "comments": "off",
+          "strings": "off"
+        },
+        "files.trimTrailingWhitespace": true
+      }
+    },
+    "commands": [
+      {
+        "command": "ledg.selectBookFile",
+        "title": "Select Journal File",
+        "category": "ledg"
+      },
+      {
+        "command": "ledg.restartServer",
+        "title": "Restart Language Server",
+        "category": "ledg"
+      }
+    ],
+    "keybindings": [
+      {
+        "key": "tab",
+        "command": "type",
+        "args": {
+          "text": "\t"
+        },
+        "when": "editorTextFocus && editorLangId == ledg && !editorReadonly && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && !editorHasSelection && !editorTabMovesFocus"
+      },
+      {
+        "key": "enter",
+        "command": "ledg.newline",
+        "when": "editorTextFocus && editorLangId == ledg && !editorReadonly && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode"
+      }
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --minify --outfile=dist/extension.js",
+    "package": "npm run typecheck && npm run build && node -e \"require('fs').copyFileSync('../LICENSE', 'LICENSE')\" && vsce package --no-dependencies --out ledg.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.14",
+    "@types/vscode": "~1.82.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "0.25.4",
+    "typescript": "^5.8.3",
+    "vscode-languageclient": "9.0.1"
+  }
+}
