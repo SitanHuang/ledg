@@ -521,10 +521,24 @@ export class InputStreamJournalReader extends JournalReader {
       }
 
       txn.withAccountClosed(desc.substring(6).trim());
+    } else if (desc.startsWith("assert ")) {
+      // assert <account> <value expression>
+      const rest = desc.substring(7).trim();
+      const accountEnd = rest.search(/\s/);
+
+      if (accountEnd < 0) {
+        return this.raiseError(line, "Balance assertion directives require an account and an amount.");
+      }
+
+      txn.withBalanceAssertion(rest.substring(0, accountEnd), rest.substring(accountEnd).trim());
     } else {
       if (desc.startsWith("! ")) {
         metadata.pending = true;
         desc = desc.substring(2);
+
+        if (/^(open|close|assert) /.test(desc.trimStart())) {
+          return this.raiseError(line, "Account and balance assertion directives cannot be pending.");
+        }
       }
 
       if (desc.startsWith("event")) {

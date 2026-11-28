@@ -258,4 +258,84 @@ describe.sequential('Integration: balance assertions and account events by posti
       expect(ledgerEuros).toMatch(/ {2}a +1 EUR\n {2}; ledg balance assertion: 10 USD, 1 EUR\n/);
     });
   });
+
+  describe('assert directives', () => {
+    it('checks the balance at the directive', async () => {
+      expect(await parseSrc([...OPENING, '2024-01-03 assert a 10 USD'])).toBe(Ok);
+      expect(await parseSrc([...OPENING, '2024-01-03 assert a [20 USD] / 2'])).toBe(Ok);
+
+      const message = await errorOf([...OPENING, '2024-01-03 assert a 9 USD']);
+      expect(message).toMatch(/\(Line 5\)\n2024-01-03 assert a 9 USD\n/);
+      expect(message).toContain('Balance assertion for "a" failed: expected 9 USD, but the balance is 10 USD (difference +1 USD).');
+    });
+
+    it('breaks ties at the same instant by read order', async () => {
+      expect(await parseSrc([...OPENING, '2024-01-02 assert a 10 USD'])).toBe(Ok);
+      expect(await parseSrc(['2024-01-02 assert a 0', ...OPENING])).toBe(Ok);
+      expect(await errorOf(['2024-01-02 assert a 10 USD', ...OPENING])).toContain('but the balance is 0');
+    });
+
+    it('checks the date view at date and the date2 view at date2', async () => {
+      const src = (header: string) => [
+        ...OPENING,
+        '2024-01-05=2024-01-15 cleared later',
+        '  \ta\t-10 USD',
+        '  \tb',
+        header,
+      ];
+
+      expect(await parseSrc(src('2024-01-10=2024-01-20 assert a 0'))).toBe(Ok);
+      expect(await errorOf(src('2024-01-10 assert a 0'))).toContain('but the balance is 10 USD by date2 (difference +10 USD).');
+    });
+
+    it('compares every currency', async () => {
+      const src = (amount: string) => [
+        ...OPENING,
+        '2024-01-05 euros',
+        '  \ta\t1 EUR',
+        '  \tb',
+        '2024-01-06 assert a ' + amount,
+      ];
+      expect(await parseSrc(src('[10 USD] + [1 EUR]'))).toBe(Ok);
+      expect(await errorOf(src('10 USD'))).toContain('(difference +1 EUR)');
+    });
+
+    it.each([
+      ['2024-01-03 assert zzz 0', /Account "zzz" was never opened/],
+      ['2024-01-03 assert a', /require an account and an amount/],
+      ['2024-01-03 assert a (', /Balance assertion|parse|expect|Unexpected/i],
+      ['2024-01-03 ! assert a 0', /cannot be pending/],
+      ['2024-01-03 ! open c', /cannot be pending/],
+    ])('rejects %j', async (line, message) => {
+      expect(await errorOf([...OPENING, line])).toMatch(message);
+    });
+
+    it('rejects postings under the directive', async () => {
+      expect(await errorOf([
+        ...OPENING,
+        '2024-01-03 assert a 10 USD',
+        '  \ta\t1 USD',
+        '  \tb',
+      ])).toMatch(/cannot have postings/);
+    });
+
+    it('serializes the directive', async () => {
+      const journal = Journal.create();
+      expect(await parseSrc([
+        ...OPENING,
+        '2024-01-03=2024-01-04 assert a [20 USD] / 2 #cccccccc',
+        '2024-01-03 assert a [10 USD] + [0 EUR] #dddddddd',
+      ], journal)).toBe(Ok);
+
+      const directive = journal.transactionStore.getTransactionById('cccccccc')!;
+      expect(directive.balanceAssertion?.account).toBe('a');
+
+      expect(serializeTransaction(directive, { lineDelimiter: '\n', useSourceText: true }))
+        .toBe('2024-01-03=2024-01-04 assert a [20 USD] / 2 #cccccccc\n\n');
+      expect(serializeTransaction(directive, { lineDelimiter: '\n', useSourceText: false }))
+        .toBe('2024-01-03=2024-01-04 assert a 10 USD #cccccccc\n\n');
+      expect(serializeTransaction(directive, { lineDelimiter: '\n', ledgerCompatible: true }))
+        .toMatch(/\n {2}a {2}0 == 10 USD\n/);
+    });
+  });
 });

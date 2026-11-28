@@ -1,3 +1,4 @@
+import { Account } from "../accounting/account.ts";
 import { AccountManager } from "../accounting/accountManager.ts";
 import { Amount } from "../accounting/amount.ts";
 import { BalanceAssertionError, BalanceAssertionService } from "../accounting/balanceAssertionService.ts";
@@ -123,6 +124,23 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
   private commitTransaction(builder: TransactionBuilder): Maybe<Error> {
     builder.attachTransactionValidationService(this.validator);
 
+    const directive = builder.balanceAssertion;
+    let assertedAccount: Account | undefined;
+
+    if (directive) {
+      const account = this.accountManager.getAccount(directive.account);
+      if (isNone(account)) {
+        return new Error(`Account "${directive.account}" was never opened.`);
+      }
+      assertedAccount = account;
+
+      const expected = this.valueParser.evaluateValueExpression(directive.amountString, this.currencyProvider);
+      if (!isSome(expected))
+        return expected;
+
+      builder.withBalanceAssertionAmount(expected as Amount);
+    }
+
     for (const pb of builder.getPostingBuilders()) {
       pb.attachAccountManager(this.accountManager);
       pb.withInsertionOrder(builder.insertionOrder);
@@ -178,6 +196,19 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
     }
 
     this.registerPostingAssertions(txn);
+
+    if (txn.balanceAssertion && assertedAccount) {
+      this.balanceAssertionService.register({
+        kind: "assert",
+        account: assertedAccount,
+        date: txn.date,
+        date2: txn.date2,
+        order: txn.insertionOrder,
+        index: Number.POSITIVE_INFINITY,
+        expected: txn.balanceAssertion.expected,
+        source: txn.source,
+      });
+    }
 
     return Ok;
   }

@@ -1,5 +1,5 @@
 import { Account } from "../accounting/account.ts";
-import { AmountFormatOptions } from "../accounting/amount.ts";
+import { Amount, AmountFormatOptions } from "../accounting/amount.ts";
 import { Transaction } from "../accounting/transaction.ts";
 import { Metadata, MetadataReservedKey } from "../data/ledgObject.ts";
 import { RationalFormatOptions } from "../math/rational.ts";
@@ -79,6 +79,17 @@ export function serializeTransaction(
     builder.push(LN);
   }
 
+  let amountFormat: RationalFormatOptions;
+
+  const savedforceSerializable = opts?.amountFormat?.forceSerializable;
+
+  if (opts.amountFormat) {
+    amountFormat = opts.amountFormat;
+    opts.amountFormat.forceSerializable = true;
+  } else {
+    amountFormat = defaultAmountFormat;
+  }
+
   builder.push(serializeTransactionDate(txn.date));
 
   if (txn.date2 !== txn.date) {
@@ -95,6 +106,11 @@ export function serializeTransaction(
     builder.push(' open ', sanitizeAccount(txn.accountOpened, opts));
   } else if (txn.accountClosed) {
     builder.push(' close ', sanitizeAccount(txn.accountClosed, opts));
+  } else if (txn.balanceAssertion) {
+    builder.push(
+      ' assert ', sanitizeAccount(txn.balanceAssertion.account, opts),
+      ' ', serializeAssertedAmount(txn.balanceAssertion.expected, useSourceText, amountFormat),
+    );
   } else if (txn.description.length) {
     builder.push(' ', txn.description);
   }
@@ -103,17 +119,18 @@ export function serializeTransaction(
 
   serializeModifiers(builder, txn.metadata, opts);
 
-  let amountFormat: RationalFormatOptions;
+  // hledger and Ledger assert balances on postings, so an assert directive
+  // becomes a zero posting that asserts the balance
+  if (ledgerCompatible && txn.balanceAssertion) {
+    const { account, expected } = txn.balanceAssertion;
+    const assertedText = serializeAssertedAmount(expected, useSourceText, amountFormat);
 
-  const savedforceSerializable = opts?.amountFormat?.forceSerializable;
-
-  if (opts.amountFormat) {
-    amountFormat = opts.amountFormat;
-    opts.amountFormat.forceSerializable = true;
-  } else {
-    amountFormat = defaultAmountFormat;
+    if (expected.getEntries().length <= 1) {
+      builder.push('  ', sanitizeAccount(account, opts), '  0 == ', assertedText, LN);
+    } else {
+      builder.push('  ; ledg balance assertion: ', sanitizeAccount(account, opts), ' ', assertedText, LN);
+    }
   }
-
 
   for (const posting of txn.postings) {
     const ownDesc = posting.description === txn.description ? '' : posting.description.replaceAll("\t", ' ');
@@ -143,11 +160,7 @@ export function serializeTransaction(
 
     builder.push(amountText);
 
-    const assertionText = assertion && (
-      useSourceText && assertion.sourceString !== undefined ?
-        assertion.sourceString :
-        assertion.toString(amountFormat) || "0"
-    );
+    const assertionText = assertion && serializeAssertedAmount(assertion, useSourceText, amountFormat);
 
     // hledger's "==" also asserts that no other commodity is held, matching
     // ledg's assertions, but only for a single commodity
@@ -198,6 +211,12 @@ export function serializeTransaction(
   }
 
   return builder.join("");
+}
+
+function serializeAssertedAmount(amount: Amount, useSourceText: boolean | undefined, amountFormat: RationalFormatOptions) {
+  return useSourceText && amount.sourceString !== undefined ?
+    amount.sourceString :
+    amount.toString(amountFormat) || "0";
 }
 
 function sanitizeAccount(acc: Account | string, opts: SerializationOptions) {

@@ -145,6 +145,10 @@ function procTxn(txn: Transaction, specs: AggregateComponents): TxnGroup {
   } else if (txn.accountClosed) {
     header.append(new Stylable(' close ').color('cyanBright').bold(true));
     header.append(new Stylable(txn.accountClosed).color('yellowBright'));
+  } else if (txn.balanceAssertion) {
+    header.append(new Stylable(' assert ').color('cyanBright').bold(true));
+    header.append(new Stylable(txn.balanceAssertion.account).color('yellowBright'));
+    header.append(new Stylable(' ' + (txn.balanceAssertion.expected.sourceString ?? txn.balanceAssertion.expected.toString())));
   } else if (txn.description.length) {
     header.append(new Stylable(' ' + txn.description));
   }
