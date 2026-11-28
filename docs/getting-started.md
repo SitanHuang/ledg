@@ -2,32 +2,32 @@
 
 ## Why ledg
 
-ledg keeps your financial records in plain text files. You can read them in
-any editor, keep them in git, and still get the reports of an accounting
-program. If you have used [hledger](https://hledger.org) or
+ledg keeps your financial records in plain text files, which can be read in
+any editor and kept in git. ledg checks them and produces accounting
+reports. If you have used [hledger](https://hledger.org) or
 [Ledger](https://ledger-cli.org), most of the ideas will be familiar.
 
-ledg's main features:
+Its main features:
 
-- **Exact numbers.** Amounts are stored as exact fractions, so `[100 USD] / 3`
-  three times adds up to exactly `100 USD`. Rounding happens only when you ask
-  for it, or when a report is displayed.
-- **Accounts have a life cycle.** An account must be opened before you post
-  to it, and can only be closed when its balance is zero. A typo in an account
-  name is an error, not a new account.
-- **Balance assertions.** Write down the balance from a statement, and ledg
-  checks it every time the journal is read. When one fails, ledg shows the
-  postings that led to the difference.
-- **Order does not matter.** Transactions are processed by date, so you can
-  split a journal across files (by year, by account, by trip) and keep entries
-  wherever they make sense to you.
-- **Amounts can be calculated.** A posting can say
-  `round([83.47 USD] * 1.2, 2)` instead of an amount worked out by hand.
-- **Multiple currencies and prices**, with reports valued in any currency.
-- **Editor support.** Vim and VS Code highlight the syntax, complete account
-  names, show errors as you type, and show balances when you hover.
-- **Fast.** About three times faster than hledger on journals of 50,000
-  transactions.
+- **Exact arithmetic.** Amounts are stored as exact fractions, so three
+  postings of `[100 USD] / 3` add up to exactly `100 USD`. Amounts are rounded
+  only when displayed, or where you round them.
+- **Account life cycle.** An account must be opened before it is posted to,
+  and can only be closed when its balance is zero. A misspelled account name
+  is an error, not a new account.
+- **Balance assertions.** The balance from a statement, written in the
+  journal, is checked every time the journal is read. A failed assertion
+  shows the postings that make up the difference.
+- **Chronological processing.** Transactions are processed by date, not by
+  their position in the files, so a journal can be split across files by
+  year, account or trip.
+- **Value expressions.** A posting can calculate its amount, as in
+  `round([83.47 USD] * 1.2, 2)`.
+- **Multiple currencies**, with prices, and reports valued in any currency.
+- **Editor support.** Syntax highlighting, account completion, errors as you
+  type, and balances on hover, in Vim and VS Code.
+- **Performance.** About three times faster than hledger on journals of
+  50,000 transactions.
 
 ## Install
 
@@ -94,16 +94,17 @@ Create `book.ledg`:
 
 Each posting line is two spaces, a tab, the account, a tab and the amount.
 One posting of each transaction may leave the amount out, and ledg fills in
-whatever balances the transaction.
+the amount that balances the transaction.
 
 The last two entries are balance assertions: the card's balance after the
 payment is zero, and checking holds 2495.64 USD at the end of January. If
-either is wrong, ledg refuses to read the journal and says why.
+either does not hold, ledg stops with an error that shows the expected and
+actual balances.
 
 ## Reports
 
-Tell ledg which file to read with `-F`, or put `file = book.ledg` in a
-[`.ledg2rc`](configuration.md) so that you don't have to.
+Tell ledg which file to read with `-F`, or put `file = /path/to/book.ledg` in a
+[`.ledg2rc`](configuration.md) to make it the default.
 
 Balances of every account:
 

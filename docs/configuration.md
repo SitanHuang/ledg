@@ -40,7 +40,7 @@ file's directory or above it, and otherwise the `file` of `~/.ledg2rc`. A
 `.ledg2rc` at the top of a journal's directory tells them which journal to
 compile. See [Editors](editors.md#which-journal-is-compiled).
 
-## Useful settings
+## Common settings
 
 | key | effect |
 |---|---|

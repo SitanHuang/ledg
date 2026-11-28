@@ -69,7 +69,7 @@ A posting without a description takes the description of its transaction.
 Reports such as `register` show the posting's description.
 
 **Leaving out an amount.** One posting per transaction may have no amount.
-ledg gives it whatever amount balances the transaction.
+ledg gives it the amount that balances the transaction.
 
 **Virtual postings.** Put the account in brackets to make a posting virtual.
 Use them for budgets, allocations and other entries that do not move real
@@ -141,7 +141,7 @@ as the primary date:
 2024-01-20=2024-01-22 Dinner with friends
 ```
 
-Use the auxiliary date for whatever second date matters to you, such as the
+The auxiliary date records a second date of the transaction, such as the
 date a card charge cleared. Reports use the primary date unless you pass
 `--date2`.
 
@@ -302,8 +302,12 @@ include prices/*.ledg
 
 ## Order of entries
 
-ledg reads every file first, then processes transactions by primary date.
-Entries with the same date and time are taken in the order they were read,
-following includes in place. So you can arrange entries across files and
-within a file however you like, except that the order of entries at exactly
-the same instant matters for balance assertions and for `open`/`close`.
+ledg reads every file first, then processes transactions in chronological
+order of their primary dates. Entries with the same date and time are
+processed in the order they were read, with included files read in place of
+their `include` lines.
+
+Where an entry is written therefore matters only among entries at the same
+instant. A balance assertion or `close` counts the postings at its instant that
+were read before it, and a posting at the instant of an `open` must be read
+after it. See [Which postings count](balance-assertions.md#which-postings-count).

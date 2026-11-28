@@ -8,7 +8,7 @@ balances, registers, income statements, balance sheets and cash flows.
    and run your first reports.
 2. [Journal format](journal.md): transactions, postings, amounts, dates,
    metadata, accounts, prices and includes.
-3. [Balance assertions](balance-assertions.md): check your journal against
+3. [Balance assertions](balance-assertions.md): checking the journal against
    bank statements, and how assertions are evaluated.
 4. [Reports](reports.md): the commands, and the options that filter, group and
    value what they show.

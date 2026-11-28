@@ -204,7 +204,7 @@ ledg print --ledger > book.journal
 
 ### incomestatement, balancesheet, balancesheetequity, cashflow
 
-The usual financial statements, split into [periods](#periods). The income
+The standard financial statements, split into [periods](#periods). The income
 statement and cash flow show what happened in each period; the balance sheets
 show balances at the end of each period.
 

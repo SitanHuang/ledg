@@ -61,17 +61,17 @@ In both forms, the expected balance is a
 An assertion compares the balance of exactly one account with the expected
 amount:
 
-- **Only that account.** Its subaccounts are not included:
-  `assert Asset 0` says nothing about `Asset.Checking`.
-- **Every currency.** Each currency of the expected amount must match, and
+- **Single account.** Subaccounts are not included: `assert Asset 0` says
+  nothing about `Asset.Checking`.
+- **All currencies.** Each currency of the expected amount must match, and
   any other currency the account holds must be zero. If the wallet also holds
   yen, `assert Asset.Wallet 20 USD` fails.
-- **Exactly.** There is no rounding and no tolerance. When postings are
-  calculated, as in `[100 USD] / 3`, the balance can have more decimals than
-  a statement shows; write the expected amount as an expression, or round the
-  postings.
-- **Without conversion.** Prices are not used.
-- **All postings.** Virtual and pending postings are included.
+- **Exact comparison.** There is no rounding and no tolerance. When postings
+  are calculated, as in `[100 USD] / 3`, the balance can have more decimals
+  than a statement shows; write the expected amount as an expression, or round
+  the postings.
+- **No conversion.** Prices are not used.
+- **Virtual and pending postings** are included.
 
 ## Which postings count
 
@@ -83,11 +83,11 @@ time. A posting counts toward it if it is:
    or in a file included earlier; or
 3. in the same transaction, on the asserting line or above it.
 
-Otherwise it does not matter where a transaction is written. A transaction
-dated before the assertion counts even when it is written after it, or in
-another file; one dated after it never counts. If you add these entries to the
-end of the journal from [Getting started](getting-started.md), the assertion
-holds:
+Apart from these ties, postings are counted by date, not by where they are
+written. A transaction dated before the assertion counts even when it is
+written after it, or in another file; one dated after it never counts. If
+you add these entries to the end of the journal from
+[Getting started](getting-started.md), the assertion holds:
 
 ```
 2024-02-01 Paycheck
