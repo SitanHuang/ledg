@@ -1,5 +1,8 @@
 # ledg2
 
+[![VS Code extension](https://vsmarketplacebadges.dev/version/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
+[![VS Code installs](https://vsmarketplacebadges.dev/installs-short/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
+
 - [ledg2](#ledg2)
   - [Features](#features)
   - [Getting Started](#getting-started)
@@ -46,7 +49,10 @@ Current v2.0 todos:
 3. `npm run esbuild` - this produces `bin/ledg2.cjs` with a node shebang
 4. If node shebang works on your system, feel free to rename `bin/ledg2.cjs` to `ledg2` and move it to your PATH.
    - If you're on Windows, you can execute `node bin/ledg2.cjs`, or [build your own binary using node SEA.](https://nodejs.org/api/single-executable-applications.html). Pre-built Windows binaries will probably be published on Github in the near future.
-5. Copy paste the `vim` directory into your vim install for the smoothest experience of editing ledg files. If using vscode, it is recommended to associate `.ledg` files with *binary* file types.
+5. Editor support, for the smoothest experience of editing ledg files:
+   - **Vim**: run `npm run vim:install` (or copy the `vim` directory into your Vim runtime) for syntax highlighting, whitespace handling and account completion. See [vim/README.md](vim/README.md), including how to use the language server with coc.nvim or Neovim.
+   - **VS Code**: install the [ledg extension](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg) from the Marketplace. It runs `ledg lsp`, so `ledg` must be on your `PATH` (or set `ledg.serverPath`).
+   - Other editors with Language Server Protocol support can run `ledg lsp` as the language server.
 6. If using the fish shell, copy the autocomplete spec in `autocomplete/ledg.autocomplete.fish` to `~/.config/fish/completions`
 
 Alternatively, you can download a ledg2 Linux binary from the [Releases](https://github.com/SitanHuang/ledg/releases).
@@ -66,7 +72,7 @@ YYYY-MM-DD [!] Description [#UUID]
 (2spaces)(TAB)Account.Sub1.Sub2
 ```
 
-*The mixture of space and tabs is admittedly quirky and is a legacy design from v1, which was written with the assumption that the user never touches the journal files and only use ledg commands to modify. It is therefore strongly recommended to use the official VIM plugin (follow [Install](#install) guide bulletpoint 5) to work with the whitespaces correctly.*
+*The mixture of space and tabs is admittedly quirky and is a legacy design from v1, which was written with the assumption that the user never touches the journal files and only use ledg commands to modify. It is therefore strongly recommended to use the official Vim plugin or VS Code extension (follow [Install](#install) guide bulletpoint 5) to work with the whitespaces correctly.*
 
 To add transactions, use the `add` command (just make sure to open the corresponding accounts in journal file first). Example:
 
