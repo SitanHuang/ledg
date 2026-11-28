@@ -3,6 +3,11 @@
 [![VS Code extension](https://vsmarketplacebadges.dev/version/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
 
+**[Manual](docs/README.md)**: [getting started](docs/getting-started.md) ·
+[journal format](docs/journal.md) · [balance assertions](docs/balance-assertions.md) ·
+[reports](docs/reports.md) · [configuration](docs/configuration.md) ·
+[editors](docs/editors.md)
+
 - [ledg2](#ledg2)
   - [Features](#features)
   - [Getting Started](#getting-started)
@@ -16,7 +21,7 @@ Current v2.0 todos:
 - [ ] re-implement v1.0 batch editing commands, now with scoped edits per v2.0 spec
 - [ ] recurring transaction generators
 - [ ] budgets & trackers
-- [ ] explicit balance assertions
+- [x] explicit balance assertions
 - [ ] implement more value expression functions
   - currently, only `floor`, `round`, `ceil` are implemented
   - desired:
@@ -35,6 +40,7 @@ Current v2.0 todos:
 - **highly performant**: [~3x faster](benchmarks/benchmark.md) than `hledger` on files with 50k+ transactions
 - **rigorous testing**: v2 was written following the test-driven development scheme to make sure all accounting is true and correct. [example integration test](lib/core/integration_tests/queryEngineExecutor.integration.test.ts)
 - account opening/closure/reopening mechanisms with rigorous balance assertions
+- [balance assertions](docs/balance-assertions.md) on postings (`-10 USD = 500 USD`) and as `assert` directives
 - git integration
 - specify JSON-based metadata down to posting level
 
@@ -103,15 +109,26 @@ P 0000-01-01 13:01:02 USD 0.999 EUR
 2040-01-01 ! Use exclamation mark for pending/uncleared transactions
 ; this transaction has no postings
 
-2040-01-01=2024-05-01 Auxiliary date example
-  	[Asset.Checking.BoA]	0
-  ; ! =2024-05-01 00:01:32
+2040-01-01=2040-01-05 Auxiliary date example
+  	[Equity.OpeningBalance]	0
+  ; ! =2040-01-05 00:01:32
 ;   ^ postings can override dates & pending status too
 ;   use brackets to indicate virtual postings (sets virt:true to the posting)
 
 2040-01-01 00:00:01 close Asset.Checking.BoA
   	Asset.Checking.BoA	1 * [1 USD] / 3
   	Equity.OpeningBalance
+
+2040-01-02 open Asset.Checking.Chase
+2040-01-02 open Income.Salary
+
+2040-01-02 Paycheck
+  	Asset.Checking.Chase	2400 USD = 2400 USD
+  	Income.Salary
+; ^ a balance assertion: the account's balance after this posting
+
+2040-01-31 assert Asset.Checking.Chase 2400 USD
+; ^ the same as a directive; see docs/balance-assertions.md
 
 ; we can also include other ledg files:
 include years/**/*.ledg
