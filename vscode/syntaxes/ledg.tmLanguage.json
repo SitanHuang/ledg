@@ -1,0 +1,183 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "ledg",
+  "scopeName": "source.ledg",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#include" },
+    { "include": "#price" },
+    { "include": "#transaction" },
+    { "include": "#metadata" },
+    { "include": "#posting" },
+    { "include": "#invalid" }
+  ],
+  "repository": {
+    "comment": {
+      "match": "^;.*$",
+      "name": "comment.line.semicolon.ledg"
+    },
+    "include": {
+      "match": "^(include)\\s+(.*)$",
+      "captures": {
+        "1": { "name": "keyword.control.import.ledg" },
+        "2": { "name": "string.unquoted.path.ledg" }
+      }
+    },
+    "price": {
+      "match": "^(P)\\s+(\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?)?)\\s+(\\S+)\\s+(.*)$",
+      "captures": {
+        "1": { "name": "keyword.other.price.ledg" },
+        "2": { "name": "constant.numeric.date.ledg" },
+        "3": { "name": "support.type.currency.ledg" },
+        "4": { "patterns": [{ "include": "#valueExpression" }] }
+      }
+    },
+    "transaction": {
+      "comment": "YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] [!] description [#UUID]",
+      "match": "^(\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?)?)(?:(=)(\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?)?))?(?:\\s+(.*?))?\\s*(#[A-Za-z0-9]{8})?\\s*$",
+      "name": "meta.transaction.header.ledg",
+      "captures": {
+        "1": { "name": "constant.numeric.date.ledg" },
+        "2": { "name": "punctuation.separator.date.ledg" },
+        "3": { "name": "constant.numeric.date.auxiliary.ledg" },
+        "4": { "patterns": [{ "include": "#transactionDescription" }] },
+        "5": { "name": "constant.other.uuid.ledg" }
+      }
+    },
+    "transactionDescription": {
+      "patterns": [
+        {
+          "match": "(open|close)\\s+(\\S+)(.*)$",
+          "captures": {
+            "1": { "name": "keyword.other.directive.ledg" },
+            "2": { "patterns": [{ "include": "#account" }] },
+            "3": { "name": "string.unquoted.description.ledg" }
+          }
+        },
+        {
+          "match": "(?:(!)\\s+)?(event)\\s+(\\S+)\\s*(.*)$",
+          "captures": {
+            "1": { "name": "keyword.operator.pending.ledg" },
+            "2": { "name": "keyword.other.event.ledg" },
+            "3": { "name": "entity.name.tag.event-type.ledg" },
+            "4": { "name": "string.unquoted.description.ledg" }
+          }
+        },
+        {
+          "match": "(?:(!)\\s+)?(.*)$",
+          "captures": {
+            "1": { "name": "keyword.operator.pending.ledg" },
+            "2": { "name": "string.unquoted.description.ledg" }
+          }
+        }
+      ]
+    },
+    "metadata": {
+      "match": "^(  )(;)\\s*(.*)$",
+      "name": "meta.metadata.ledg",
+      "captures": {
+        "2": { "name": "punctuation.definition.metadata.ledg" },
+        "3": { "patterns": [{ "include": "#metadataBody" }] }
+      }
+    },
+    "metadataBody": {
+      "patterns": [
+        {
+          "comment": "posting date / pending overrides: ! | ! =date | date[=date] | =date",
+          "match": "(!)?\\s*(=?\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?)?(?:=\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?)?)?)?\\s*$",
+          "captures": {
+            "1": { "name": "keyword.operator.pending.ledg" },
+            "2": { "name": "constant.numeric.date.ledg" }
+          }
+        },
+        {
+          "match": "([^:\\s][^:]*?)\\s*(:)\\s*(.*)$",
+          "captures": {
+            "1": { "name": "variable.other.metadata-key.ledg" },
+            "2": { "name": "punctuation.separator.key-value.ledg" },
+            "3": { "name": "meta.embedded.json.ledg", "patterns": [{ "include": "source.json" }] }
+          }
+        },
+        {
+          "match": "(.+)$",
+          "name": "variable.other.metadata-key.ledg"
+        }
+      ]
+    },
+    "posting": {
+      "comment": "(2 spaces)[description](TAB)[account](TAB)[amount expression]",
+      "match": "^(  )(?!;)([^\\t]*)(\\t)([^\\t]*)(?:(\\t)(.*))?$",
+      "name": "meta.posting.ledg",
+      "captures": {
+        "2": { "name": "string.unquoted.description.ledg" },
+        "4": {
+          "patterns": [
+            {
+              "match": "(\\[)\\s*([^\\]\\s]+)\\s*(\\])",
+              "captures": {
+                "1": { "name": "punctuation.definition.virtual.begin.ledg" },
+                "2": { "patterns": [{ "include": "#account" }] },
+                "3": { "name": "punctuation.definition.virtual.end.ledg" }
+              }
+            },
+            { "include": "#account" }
+          ]
+        },
+        "6": { "patterns": [{ "include": "#valueExpression" }] }
+      }
+    },
+    "account": {
+      "match": "[^\\s.\\[\\]]+(?:\\.[^\\s.\\[\\]]+)*",
+      "name": "entity.name.account.ledg"
+    },
+    "invalid": {
+      "patterns": [
+        {
+          "comment": "a posting without the tab before its account",
+          "match": "^  (?!;)[^\\t]+$",
+          "name": "invalid.illegal.posting-without-tab.ledg"
+        },
+        {
+          "comment": "postings must be indented with two spaces, not a tab",
+          "match": "^\\t.*$",
+          "name": "invalid.illegal.leading-tab.ledg"
+        }
+      ]
+    },
+    "valueExpression": {
+      "patterns": [
+        {
+          "match": "(\\[)([^\\]]*)(\\])",
+          "name": "meta.amount.ledg",
+          "captures": {
+            "1": { "name": "punctuation.definition.amount.begin.ledg" },
+            "2": { "patterns": [{ "include": "#number" }, { "include": "#currency" }] },
+            "3": { "name": "punctuation.definition.amount.end.ledg" }
+          }
+        },
+        {
+          "match": "\\b([a-z][a-zA-Z_]*)(?=\\s*\\()",
+          "name": "support.function.ledg"
+        },
+        { "include": "#number" },
+        { "include": "#currency" },
+        {
+          "match": "[-+*/]",
+          "name": "keyword.operator.arithmetic.ledg"
+        },
+        {
+          "match": "\"(?:[^\"\\\\]|\\\\.)*\"",
+          "name": "string.quoted.double.ledg"
+        }
+      ]
+    },
+    "number": {
+      "match": "(?<![\\w.])[-+]?\\d(?:[\\d,]*\\d)?(?:\\.\\d+)?",
+      "name": "constant.numeric.ledg"
+    },
+    "currency": {
+      "match": "\\b[A-Z]{3}\\b|[$£€¥]",
+      "name": "support.type.currency.ledg"
+    }
+  }
+}

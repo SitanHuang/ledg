@@ -9,8 +9,9 @@ import { TransactionBuilder } from "../../accounting/transaction.ts";
 import { LedgObject, LedgObjectBuilder, Metadata, validateMetadataKeyValPair } from "../../data/ledgObject.ts";
 import { SourceDescriptor } from "../../data/sourceDescriptor.ts";
 import { SourceableError } from "../../errors.ts";
-import { isOk, Maybe, Ok, timestamp } from "../../types.ts";
+import { hasResult, isOk, Maybe, Ok, timestamp } from "../../types.ts";
 import { JournalReader } from "./journalReader.ts";
+import { parsePostingLine } from "./postingLine.ts";
 
 export class InputStreamSourceDescriptor implements SourceDescriptor {
 
@@ -25,6 +26,9 @@ export class InputStreamSourceDescriptor implements SourceDescriptor {
 }
 
 export class InputStreamJournalReaderParseError extends SourceableError {
+  /** The message without file and line decorations. */
+  public readonly reason: string;
+
   constructor(
     public readonly filePath: string,
     public readonly source: string,
@@ -37,10 +41,18 @@ export class InputStreamJournalReaderParseError extends SourceableError {
       source,
       line,
     );
+    this.reason = message;
   }
 }
 
 export type LINE_ENDING = "\r" | "\n" | "\r\n";
+
+/**
+ * Supplies the contents of a journal file in place of reading it from disk,
+ * e.g. an editor's unsaved buffer. Returns undefined to read the file from
+ * disk. Paths are absolute for included files.
+ */
+export type JournalStreamProvider = (filePath: string) => Readable | undefined;
 
 /**
  * Parses a Journal input file.
@@ -49,6 +61,7 @@ export class InputStreamJournalReader extends JournalReader {
   protected readonly originalFilePath: string;
   protected upstream!: Readable;
   protected readonly sourceModifiable: boolean;
+  protected readonly streamProvider?: JournalStreamProvider;
 
   private rl!: Interface;
 
@@ -63,11 +76,14 @@ export class InputStreamJournalReader extends JournalReader {
   constructor({
     filePath = '',
     readStream,
-    sourceModifiable = true
+    sourceModifiable = true,
+    streamProvider,
   }: {
     filePath: string,
     readStream?: Readable,
-    sourceModifiable: boolean
+    sourceModifiable: boolean,
+    /** Also applies to every included file. */
+    streamProvider?: JournalStreamProvider,
   }) {
     super();
 
@@ -78,6 +94,7 @@ export class InputStreamJournalReader extends JournalReader {
     }
 
     this.sourceModifiable = sourceModifiable;
+    this.streamProvider = streamProvider;
   }
 
   static fromString(src: string): InputStreamJournalReader {
@@ -86,7 +103,9 @@ export class InputStreamJournalReader extends JournalReader {
 
   override begin(): void {
     try {
-      this.upstream = this.upstream ?? createReadStream(this.originalFilePath);
+      this.upstream = this.upstream ??
+        this.streamProvider?.(this.originalFilePath) ??
+        createReadStream(this.originalFilePath);
     } catch (err) {
       this.haltWithError(
         new InputStreamJournalReaderParseError(this.originalFilePath, "", 0, "Stream error", err as Error)
@@ -349,56 +368,32 @@ export class InputStreamJournalReader extends JournalReader {
   private parsePosting(currentTxn: TransactionBuilder): Maybe {
     const line = this.currentLine;
 
-    const splits = line.substring(2).split('\t');
-    if (splits.length < 2) {
-      return this.raiseError(line, "Malformed posting syntax.");
+    const postingLine = parsePostingLine(line);
+    if (!hasResult(postingLine)) {
+      return this.raiseError(line, postingLine.message);
     }
 
     const posting = this.currentPosting = new PostingBuilder()
       .fromTransaction(currentTxn); // inherit properties & metadata
-    const metadata: Metadata = posting.metadata;
 
     this.lastMeaningfulLine = this.currentPostingLine = this.lineCount;
     this.currentTxnLines.push(line);
     this.currentPostingLines = [line];
 
-    const desc = splits[0];
-    let accId = splits[1].trim();
-    const amntString: string | undefined = splits[2]?.trim();
-
-    const firstOpen = accId.indexOf('[');
-    const firstClose = accId.indexOf(']');
-
-    // Bracket notation: [Account Identifier] = virtual posting
-    if (firstOpen > -1 || firstClose > -1) {
-      if (!(
-        firstOpen === 0 &&
-        accId.lastIndexOf('[') === 0 && // no second '['
-        firstClose === accId.length - 1 &&
-        accId.endsWith(']') // no second ']'
-      )) {
-        return this.raiseError(line, "Invalid bracket syntax.");
-      }
-
-      accId = accId.substring(1, accId.length - 1).trim(); // remove brackets
-      metadata.virt = true; // set to virtual
+    if (postingLine.virtual) {
+      posting.metadata.virt = true; // set to virtual
     }
 
-    if (!accId.length) {
-      return this.raiseError(line, "Empty account identifier.");
-    }
+    posting.withAccountIdentifier(postingLine.account);
 
-    const trimmedDesc = desc.trim();
-
-    posting.withAccountIdentifier(accId);
-
+    const trimmedDesc = postingLine.description.trim();
     if (trimmedDesc) {
       // don't want to override the description we inherited from the transaction
       posting.withDescription(trimmedDesc);
     }
 
     // Per spec, when user leaves empty, it is "".
-    posting.withAmountString(amntString ?? "");
+    posting.withAmountString(postingLine.amount ?? "");
 
     currentTxn.appendPostingBuilder(posting);
 
@@ -422,7 +417,7 @@ export class InputStreamJournalReader extends JournalReader {
         return this.raiseError(this.currentLine, errMsg);
       obj.metadata[key] = val;
     } catch (e) {
-      return e as Error;
+      return this.raiseError(this.currentLine, "Invalid metadata JSON.", e as Error);
     }
 
     return Ok;
@@ -625,6 +620,7 @@ export class InputStreamJournalReader extends JournalReader {
       const child = new InputStreamJournalReader({
         filePath: nextPath,
         sourceModifiable: this.sourceModifiable,
+        streamProvider: this.streamProvider,
       }).forkFrom(this);
 
       child.setOnEnd(processNext);

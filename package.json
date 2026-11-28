@@ -1,6 +1,6 @@
 {
   "name": "ledg",
-  "version": "2.0.0-dev",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "clean": "rimraf out/ types/ ~testout/ bin/",
@@ -11,7 +11,10 @@
     "run": "node out/cli/entry.js",
     "buildrun": "npm run build && node out/cli/entry.js",
     "esbuild": "esbuild --bundle lib/cli/entry.ts --minify --platform=node --outfile=./bin/ledg2.cjs --legal-comments=none --tree-shaking=true && node dev_tools/package_binary.mjs",
-    "binary": "npm run buildtest && npm run esbuild"
+    "binary": "npm run buildtest && npm run esbuild",
+    "vim:install": "node dev_tools/install_vim.mjs",
+    "vscode:package": "npm --prefix vscode install && npm --prefix vscode run package",
+    "vscode:install": "npm run vscode:package && code --install-extension vscode/ledg.vsix --force"
   },
   "devDependencies": {
     "@eslint/js": "^9.24.0",

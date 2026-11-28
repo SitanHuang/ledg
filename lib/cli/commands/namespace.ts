@@ -4,6 +4,7 @@ export * from './compound_reports/namespace.ts';
 export * from './events/namespace.ts';
 export * from './git/namespace.ts';
 export * from './info/namespace.ts';
+export * from './lsp/namespace.ts';
 export * from './multiquery/namespace.ts';
 export * from './print/namespace.ts';
 export * from './register/namespace.ts';

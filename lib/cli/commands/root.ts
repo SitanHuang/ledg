@@ -12,6 +12,7 @@ import { EventsCommand } from "./events/events.ts";
 import { GitCommand } from "./git/git.ts";
 import { InfoCommand } from "./info/info.ts";
 import { LedgCommand } from "./ledg.ts";
+import { LspCommand } from "./lsp/lsp.ts";
 import { PrintCommand } from "./print/print.ts";
 import { RegisterCommand } from "./register/register.ts";
 import { TagsCommand } from "./tags/tags.ts";
@@ -34,6 +35,7 @@ export class RootCommand extends ExtensibleCommand {
   readonly gitSubcommand = new GitCommand();
   readonly tagsSubcommand = new TagsCommand();
   readonly eventsSubcommand = new EventsCommand();
+  readonly lspSubcommand = new LspCommand();
 
   constructor() {
     super("ledg", "Accounting software.");
@@ -77,6 +79,7 @@ export class RootCommand extends ExtensibleCommand {
     this.setSubcommand("git", [], this.gitSubcommand);
     this.setSubcommand("tags", ["tag"], this.tagsSubcommand);
     this.setSubcommand("events", ["eve"], this.eventsSubcommand);
+    this.setSubcommand("lsp", [], this.lspSubcommand);
 
     this.defaultSubcommand = this.accountsSubcommand;
 

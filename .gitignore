@@ -21,3 +21,12 @@ types/*
 
 *.blob
 bin/ledg2
+
+# VS Code extension: keep its manifests, which *.json and .* above exclude
+!vscode/*.json
+!vscode/syntaxes/*.json
+!vscode/.vscodeignore
+vscode/package-lock.json
+vscode/dist
+vscode/LICENSE
+vscode/*.vsix

@@ -155,7 +155,7 @@ export abstract class ConfigurableCommand extends Command {
   }
 }
 
-function extractFileOpt(argv: readonly string[]): string | undefined {
+export function extractFileOpt(argv: readonly string[]): string | undefined {
   for (let i = 0, a; (a = argv[i++]) && a != "--";) {
     if (a == "--file" || a == "-F") {
       return argv[i];

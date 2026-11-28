@@ -16,10 +16,12 @@ setlocal colorcolumn=
 
 setlocal foldmethod=syntax
 
-autocmd BufWritePre *.ledg :%s/\s\+$//e
-autocmd BufWritePre *.ledg2 :%s/\s\+$//e
+augroup ledg_buffer
+  autocmd! * <buffer>
+  autocmd BufWritePre <buffer> :%s/\s\+$//e
+augroup END
 
-func Eatchar(pat)
+func! Eatchar(pat)
    let c = nr2char(getchar(0))
    return (c =~ a:pat) ? '' : c
 endfunc
@@ -32,4 +34,24 @@ abb <buffer> payee <space><space>;payee:"<c-r>=Eatchar('\s')<cr>
 " iabb <silent> <buffer> o o <C-R>=strftime("%Y-%m-%d %T")<CR><CR><c-r>=Eatchar('\s')<cr>
 " iabb <silent> <buffer> O O <C-R>=strftime("%Y-%m-%d %T")<CR><CR><c-r>=Eatchar('\s')<cr>
 
-inoremap <tab> <c-v><tab>
+" Account completion (see autoload/ledg/complete.vim). Set g:ledg_complete to
+" 'none' when a language server (`ledg lsp`) provides completion instead.
+if get(g:, 'ledg_complete', 'omni') ==# 'omni'
+  setlocal omnifunc=ledg#complete#omni
+
+  " Opt-in: let Vim 9.1+ show the menu while typing, not only on '.' and <Tab>.
+  if get(g:, 'ledg_autocomplete', 0) && exists('+autocomplete')
+    setlocal complete=o autocomplete
+  endif
+
+  inoremap <buffer><expr> <tab> ledg#complete#tab()
+  inoremap <buffer><expr> . ledg#complete#dot()
+
+  augroup ledg_buffer
+    autocmd BufWritePost <buffer> call ledg#accounts#refresh(str2nr(expand('<abuf>')))
+  augroup END
+
+  call ledg#accounts#preload(bufnr('%'))
+else
+  inoremap <buffer> <tab> <c-v><tab>
+endif
