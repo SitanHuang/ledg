@@ -44,10 +44,16 @@ export abstract class ReportCommand extends QueryCommand {
     type: "boolean",
     description: "Set period interval to monthly.",
   });
+  protected readonly quarterlyOption = new Option({
+    name: "quarterly",
+    type: "boolean",
+    description: "Set period interval to quarterly.",
+  });
+  /** Deprecated spelling of --quarterly, kept for existing command lines and config files. */
   protected readonly quaterlyOption = new Option({
     name: "quaterly",
     type: "boolean",
-    description: "Set period interval to quaterly.",
+    hidden: true,
   });
   protected readonly yearlyOption = new Option({
     name: "yearly",
@@ -156,6 +162,7 @@ export abstract class ReportCommand extends QueryCommand {
     this.setOption(this.dailyOption);
     this.setOption(this.weeklyOption);
     this.setOption(this.monthlyOption);
+    this.setOption(this.quarterlyOption);
     this.setOption(this.quaterlyOption);
     this.setOption(this.yearlyOption);
 
@@ -225,13 +232,15 @@ export abstract class ReportCommand extends QueryCommand {
       this.periodYears = 0;
       this.applyPeriodInterval();
     });
-    this.quaterlyOption.extractValue(option, value, (opt: boolean) => {
+    const quarterly = (opt: boolean) => {
       if (!opt) return;
       this.periodDays = 0;
       this.periodMonths = 3;
       this.periodYears = 0;
       this.applyPeriodInterval();
-    });
+    };
+    this.quarterlyOption.extractValue(option, value, quarterly);
+    this.quaterlyOption.extractValue(option, value, quarterly);
     this.yearlyOption.extractValue(option, value, (opt: boolean) => {
       if (!opt) return;
       this.periodDays = 0;

@@ -39,6 +39,11 @@ export interface OptionMetadata<T extends OptionType = OptionType> {
   multiple?: boolean;
 
   inputStringRegex?: RegExp;
+  /**
+   * Accepted on the command line and in config files, but left out of help and
+   * completions (e.g. a deprecated spelling).
+   */
+  hidden?: boolean;
 }
 
 /**
@@ -67,6 +72,7 @@ export class Option<T extends OptionType = OptionType> {
   defaultValue?: OptionTypeMap[T];
   defaultValueDisplay?: string;
   inputStringRegex?: RegExp;
+  hidden: boolean;
 
   constructor(config: OptionMetadata<T>) {
     this.name = config.name;
@@ -79,6 +85,7 @@ export class Option<T extends OptionType = OptionType> {
     this.defaultValue = config.defaultValue;
     this.defaultValueDisplay = config.defaultValueDisplay;
     this.inputStringRegex = config.inputStringRegex;
+    this.hidden = config.hidden ?? false;
   }
 
   extractValue(option: Option, value: OptionValue, callback?: (val: OptionTypeMap[T]) => void): OptionTypeMap[T] | undefined {

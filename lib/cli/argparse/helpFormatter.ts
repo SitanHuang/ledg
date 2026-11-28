@@ -82,7 +82,7 @@ export class HelpFormatter {
       lines.push(heading("Options:"));
 
       // Build rows first so we can compute the flag column width.
-      const rows = Array.from(longOpts.values()).map((opt) => {
+      const rows = Array.from(longOpts.values()).filter(opt => !opt.hidden).map((opt) => {
         const alias = shortAlias
           ? [...shortAlias.entries()].find(([, long]) => long === opt.name)?.[0]
           : undefined;

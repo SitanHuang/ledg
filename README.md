@@ -3,82 +3,90 @@
 [![VS Code extension](https://vsmarketplacebadges.dev/version/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/SitanHuang.ledg.svg)](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg)
 
-- [ledg2](#ledg2)
-  - [Features](#features)
-  - [Getting Started](#getting-started)
-    - [Install](#install)
-    - [Basic Usage](#basic-usage)
-  - [Screenshots](#screenshots)
+ledg is a double-entry accounting program that follows [Plain Text Accounting](https://plaintextaccounting.org/) principles. You wholly own your
+financial records in text files, and ledg's job is to validate them and produce financial reports.
 
-`ledg2` is rewritten from ground up to replace the legacy [v1.0 version](https://github.com/SitanHuang/ledg/tree/ledg1). Most major commands are backwards compatible, and v1 file syntax is a subset of v2's language.
+**[Manual](docs/README.md)**: [getting started](docs/getting-started.md) ·
+[journal format](docs/journal.md) · [balance assertions](docs/balance-assertions.md) ·
+[reports](docs/reports.md) · [configuration](docs/configuration.md) ·
+[editors](docs/editors.md)
 
-Current v2.0 todos:
-- [ ] re-implement v1.0 batch editing commands, now with scoped edits per v2.0 spec
-- [ ] recurring transaction generators
-- [ ] budgets & trackers
-- [ ] explicit balance assertions
-- [ ] implement more value expression functions
-  - currently, only `floor`, `round`, `ceil` are implemented
-  - desired:
-    - `evaluate` forces casting of a currency into another
-    - `runningBalance` returns the transaction-level running balance at parse time
+ledg2 is a rewrite of [ledg v1](https://github.com/SitanHuang/ledg/tree/ledg1).
+Most commands are compatible with v1, and v1 journal syntax is a subset of
+v2's. See the [breaking changes from v1 to v2](https://github.com/SitanHuang/ledg/releases/tag/v2.0.0-alpha).
+
+- [Features](#features)
+- [Install](#install)
+- [Journal syntax](#journal-syntax)
+- [Roadmap](#roadmap)
+- [Screenshots](#screenshots)
 
 ## Features
 
-- **infinite precision**: numerical values are stored as *rationals in exact form*
-- **multicurrency & valuation**
-- sensible and ergonomic timestamping & parsing
-  - second-level precision with primary & auxiliary dates support down to posting level
-  - chronological-order parsing, allowing users to split up directives in multiple files without unintended effects
-- **hledger style reports**: incomestatement, balancesheet, cashflow...
-- inline **value expression** support: ex. `[1EUR] + round([1 USD] * 1.075, 2)`
-- **highly performant**: [~3x faster](benchmarks/benchmark.md) than `hledger` on files with 50k+ transactions
-- **rigorous testing**: v2 was written following the test-driven development scheme to make sure all accounting is true and correct. [example integration test](lib/core/integration_tests/queryEngineExecutor.integration.test.ts)
-- account opening/closure/reopening mechanisms with rigorous balance assertions
-- git integration
-- specify JSON-based metadata down to posting level
+- **Multiple currencies**, with timestamped prices and valuation.
+- **Fractional arithmetics.** Amounts are stored as fractions without loss of precision.
+- **Value expressions** in amounts, such as
+  `[1 EUR] + round([1 USD] * 1.075, 2)`.
+- **Chronological processing.** Transactions are processed by date rather than by parse order for working with multi-file journals.
+- **[Balance assertions](docs/balance-assertions.md)**, on postings
+  (`-10 USD = 500 USD`) and as `assert` directives.
+- **Powerful built-in reports** such as income statements, balance sheets, in-terminal plotting, and more. See [Screenshots](#screenshots).
+- **Editor support**, with plugins for Vim and VS Code.
+- **Account life cycle management**
+- **Primary and auxiliary dates** for flexible cash/accrual-based accounting
+- **Performance.** [Three times faster](benchmarks/benchmark.md) than
+  hledger on journals of 50,000 transactions.
+- **Test-driven development.** v2 was written test-first; see an
+  [example integration test](lib/core/integration_tests/queryEngineExecutor.integration.test.ts).
 
-[Breaking Changes from v1 to v2](https://github.com/SitanHuang/ledg/releases/tag/v2.0.0-alpha)
+## Install
 
-## Getting Started
+Download the `ledg2` Linux binary from the
+[releases](https://github.com/SitanHuang/ledg/releases), make it executable,
+and put it on your `PATH` as `ledg`, the name used below. Or build from source
+with Node.js:
 
-### Install
-
-1. Download/clone the repo
+1. Clone the repository.
 2. `npm install`
-3. `npm run esbuild` - this produces `bin/ledg2.cjs` with a node shebang
-4. If node shebang works on your system, feel free to rename `bin/ledg2.cjs` to `ledg2` and move it to your PATH.
-   - If you're on Windows, you can execute `node bin/ledg2.cjs`, or [build your own binary using node SEA.](https://nodejs.org/api/single-executable-applications.html). Pre-built Windows binaries will probably be published on Github in the near future.
-5. Editor support, for the smoothest experience of editing ledg files:
-   - **Vim**: run `npm run vim:install` (or copy the `vim` directory into your Vim runtime) for syntax highlighting, whitespace handling and account completion. See [vim/README.md](vim/README.md), including how to use the language server with coc.nvim or Neovim.
-   - **VS Code**: install the [ledg extension](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg) from the Marketplace. It runs `ledg lsp`, so `ledg` must be on your `PATH` (or set `ledg.serverPath`).
-   - Other editors with Language Server Protocol support can run `ledg lsp` as the language server.
-6. If using the fish shell, copy the autocomplete spec in `autocomplete/ledg.autocomplete.fish` to `~/.config/fish/completions`
+3. `npm run esbuild`, which writes `bin/ledg2.cjs` with a node shebang.
+4. Rename `bin/ledg2.cjs` to `ledg` and move it to your `PATH`. On Windows,
+   run `node bin/ledg2.cjs`, or
+   [build a single executable](https://nodejs.org/api/single-executable-applications.html).
 
-Alternatively, you can download a ledg2 Linux binary from the [Releases](https://github.com/SitanHuang/ledg/releases).
+Then set up your editor:
 
-### Basic Usage
+- **Vim**: `npm run vim:install`, or copy the `vim` directory into your Vim
+  runtime. See [vim/README.md](vim/README.md), which also covers the language
+  server with coc.nvim and Neovim.
+- **VS Code**: install the [ledg extension](https://marketplace.visualstudio.com/items?itemName=SitanHuang.ledg).
+  It runs `ledg lsp`, so `ledg` must be on your `PATH` (or set
+  `ledg.serverPath`).
+- **Other editors** with Language Server Protocol support can run `ledg lsp`.
+- **fish**: copy `autocomplete/ledg.autocomplete.fish` to
+  `~/.config/fish/completions`.
 
-Use `--help` flag to display subcommand-specific manuals.
+`ledg --help` and `ledg <command> --help` list the options.
+[Getting started](docs/getting-started.md) goes through a first journal.
 
-Journal files can be placed however you please. The general syntax is as below:
+## Journal syntax
+
 ```
-; add ! for pending entries
-; UUID is auto assigned by ledg
 YYYY-MM-DD [!] Description [#UUID]
-(2spaces);TransactionProperty:(inline JSON)
-(2spaces)Transfer Description(TAB)Account.Sub1.Sub2(TAB)(Amnt)
-(2spaces);TransactionProperty:(inline JSON)
-(2spaces)(TAB)Account.Sub1.Sub2
+(2 spaces);TransactionProperty: (JSON)
+(2 spaces)Posting description(TAB)Account.Sub1.Sub2(TAB)Amount
+(2 spaces);PostingProperty: (JSON)
+(2 spaces)(TAB)Account.Sub1.Sub2
 ```
 
-*The mixture of space and tabs is admittedly quirky and is a legacy design from v1, which was written with the assumption that the user never touches the journal files and only use ledg commands to modify. It is therefore strongly recommended to use the official Vim plugin or VS Code extension (follow [Install](#install) guide bulletpoint 5) to work with the whitespaces correctly.*
-
-To add transactions, use the `add` command (just make sure to open the corresponding accounts in journal file first). Example:
+`!` marks a pending transaction. The `#UUID` is an id assigned by ledg. The
+mix of spaces and tabs comes from v1, which assumed that journals were only
+written by ledg commands. The Vim plugin and the VS Code extension insert the
+whitespace for you, and so does the `add` command:
 
 ![add command](assets/add.png)
 
-More syntax examples:
+More examples (the [journal format](docs/journal.md) describes each):
+
 ```
 2025-01-01 open Equity.OpeningBalance
 
@@ -103,9 +111,9 @@ P 0000-01-01 13:01:02 USD 0.999 EUR
 2040-01-01 ! Use exclamation mark for pending/uncleared transactions
 ; this transaction has no postings
 
-2040-01-01=2024-05-01 Auxiliary date example
-  	[Asset.Checking.BoA]	0
-  ; ! =2024-05-01 00:01:32
+2040-01-01=2040-01-05 Auxiliary date example
+  	[Equity.OpeningBalance]	0
+  ; ! =2040-01-05 00:01:32
 ;   ^ postings can override dates & pending status too
 ;   use brackets to indicate virtual postings (sets virt:true to the posting)
 
@@ -113,17 +121,36 @@ P 0000-01-01 13:01:02 USD 0.999 EUR
   	Asset.Checking.BoA	1 * [1 USD] / 3
   	Equity.OpeningBalance
 
+2040-01-02 open Asset.Checking.Chase
+2040-01-02 open Income.Salary
+
+2040-01-02 Paycheck
+  	Asset.Checking.Chase	2400 USD = 2400 USD
+  	Income.Salary
+; ^ a balance assertion: the account's balance after this posting
+
+2040-01-31 assert Asset.Checking.Chase = 2400 USD
+; ^ the same as a directive; see docs/balance-assertions.md
+
 ; we can also include other ledg files:
 include years/**/*.ledg
 include ./prices/**/*.ledg
 
 ```
 
+## Roadmap
+
+- [ ] re-implement the v1 batch editing commands, with scoped edits per the v2 spec
+- [ ] recurring transaction generators
+- [ ] budgets and trackers
+- [x] explicit balance assertions
+- [ ] more value expression functions; only `floor`, `round` and `ceil` exist so far
+  - `evaluate`, to convert an amount into another currency
+  - `runningBalance`, the running balance of the transaction at parse time
 
 ## Screenshots
 
-*Numbers in the below plots and reports may not make sense because they were artificially created for testing purposes.*
-
+*The numbers in these reports and plots were made up for testing.*
 
 ![plotting & query engine](assets/burn.png)
 ![incomestatement reports](assets/is.png)

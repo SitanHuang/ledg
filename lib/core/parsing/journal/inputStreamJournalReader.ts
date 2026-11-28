@@ -11,7 +11,7 @@ import { SourceDescriptor } from "../../data/sourceDescriptor.ts";
 import { SourceableError } from "../../errors.ts";
 import { hasResult, isOk, Maybe, Ok, timestamp } from "../../types.ts";
 import { JournalReader } from "./journalReader.ts";
-import { parsePostingLine } from "./postingLine.ts";
+import { parseAssertDirectiveBody, parsePostingLine } from "./postingLine.ts";
 
 export class InputStreamSourceDescriptor implements SourceDescriptor {
 
@@ -249,7 +249,7 @@ export class InputStreamJournalReader extends JournalReader {
 
     const result = this.onData(this.currentTxn);
     if (!isOk(result)) {
-      return this.haltWithError(this.raiseError(finalText, "Error commiting TransactionBuilder.", result)); // re-throw error
+      return this.haltWithError(this.raiseError(finalText, "Error committing TransactionBuilder.", result)); // re-throw error
     }
 
     this.currentTxn = null;
@@ -395,6 +395,10 @@ export class InputStreamJournalReader extends JournalReader {
     // Per spec, when user leaves empty, it is "".
     posting.withAmountString(postingLine.amount ?? "");
 
+    if (postingLine.assertion !== undefined) {
+      posting.withBalanceAssertionString(postingLine.assertion, postingLine.assertionOperator);
+    }
+
     currentTxn.appendPostingBuilder(posting);
 
     return Ok;
@@ -517,10 +521,22 @@ export class InputStreamJournalReader extends JournalReader {
       }
 
       txn.withAccountClosed(desc.substring(6).trim());
+    } else if (desc.startsWith("assert ")) {
+      // assert <account> =|== <value expression>
+      const body = parseAssertDirectiveBody(desc.substring(7));
+      if (!hasResult(body)) {
+        return this.raiseError(line, body.message);
+      }
+
+      txn.withBalanceAssertion(body.account, body.assertion, body.operator, body.virtual);
     } else {
       if (desc.startsWith("! ")) {
         metadata.pending = true;
         desc = desc.substring(2);
+
+        if (/^(open|close|assert) /.test(desc.trimStart())) {
+          return this.raiseError(line, "Account and balance assertion directives cannot be pending.");
+        }
       }
 
       if (desc.startsWith("event")) {

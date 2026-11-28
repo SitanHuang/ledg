@@ -9,6 +9,8 @@ function traverse(cmd, pathNames) {
     const longOpts = cmd.getLongOptions();
 
     for (const opt of longOpts.values()) {
+      if (opt.hidden) continue;
+
       let line = `complete -c ledg`;
       if (pathNames.length) {
         line += ` -n '__fish_seen_subcommand_from ${pathNames.join(" ")}'`;

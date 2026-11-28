@@ -1,7 +1,7 @@
 import { SourceDescriptor } from "../data/sourceDescriptor.ts";
 import { Account, AccountIdentifier } from "./account.ts";
 import { Amount } from "./amount.ts";
-import { TransactionID } from "./types.ts";
+import { BalanceAssertionOperator, TransactionID } from "./types.ts";
 import { LedgObject, LedgObjectBuilder, Metadata, UUID } from "../data/ledgObject.ts";
 import { isOk, Maybe, Ok, Result, timestamp } from "../types.ts";
 import { AccountAssignmentError, AccountManager } from "./accountManager.ts";
@@ -18,7 +18,18 @@ export class Posting implements LedgObject {
     public readonly amount: Amount,
     public readonly source: SourceDescriptor,
     public readonly metadata: Metadata = {},
+    /** Expected balance of the account after this posting, if asserted. */
+    public readonly balanceAssertion: Amount | undefined = undefined,
+    public readonly balanceAssertionOperator: BalanceAssertionOperator = "=",
   ) {}
+
+  /**
+   * Whether the account is in brackets, or the posting or its transaction has
+   * `virt: true`.
+   */
+  get isVirtual(): boolean {
+    return this.metadata.virt === true;
+  }
 }
 
 export class BoundPosting extends Posting {
@@ -36,7 +47,9 @@ export class BoundPosting extends Posting {
       posting.account,
       posting.amount,
       posting.source,
-      posting.metadata
+      posting.metadata,
+      posting.balanceAssertion,
+      posting.balanceAssertionOperator,
     );
 
     this.transaction = transaction;
@@ -48,6 +61,9 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
   protected accountIdentifier?: AccountIdentifier;
   protected amount?: Amount;
   protected amountString?: string;
+  protected balanceAssertion?: Amount;
+  protected balanceAssertionString?: string;
+  protected balanceAssertionOperator: BalanceAssertionOperator = "=";
   public accountManager?: AccountManager
 
   constructor(
@@ -75,6 +91,15 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
   public getAmountString() {
     return this.amountString;
   }
+  public getBalanceAssertion() {
+    return this.balanceAssertion;
+  }
+  public getBalanceAssertionOperator() {
+    return this.balanceAssertionOperator;
+  }
+  public getBalanceAssertionString() {
+    return this.balanceAssertionString;
+  }
   /**
    * Inherits date, date2, desc, and metadata (shallow copy) from a TransactionBuilder.
    */
@@ -83,6 +108,17 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
     this.date2 = transaction.date2;
     this.description = transaction.description;
     this.metadata = { ...transaction.metadata };
+    return this;
+  }
+
+  /**
+   * Read order of the posting's transaction, which places the posting among
+   * account events at the same instant (see AccountAssignableObject).
+   */
+  public insertionOrder?: number;
+
+  withInsertionOrder(insertionOrder: number): this {
+    this.insertionOrder = insertionOrder;
     return this;
   }
 
@@ -106,6 +142,18 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
     return this;
   }
 
+  /** Expression of the account's expected balance after this posting. */
+  withBalanceAssertionString(balanceAssertionString: string, operator: BalanceAssertionOperator = "="): this {
+    this.balanceAssertionString = balanceAssertionString;
+    this.balanceAssertionOperator = operator;
+    return this;
+  }
+
+  withBalanceAssertion(balanceAssertion: Amount): this {
+    this.balanceAssertion = balanceAssertion;
+    return this;
+  }
+
   private assignedAccount?: Account;
 
   override isBuildable(): Maybe<Error> {
@@ -118,13 +166,16 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
       return new Error("AccountManager is null.");
 
     if (this.transactionID == null) {
-      return new Error("Attemping to build a Posting with empty transactionId.");
+      return new Error("Attempting to build a Posting with empty transactionId.");
     }
     if (this.accountIdentifier == null) {
-      return new Error("Attemping to build a Posting with empty account identifier.");
+      return new Error("Attempting to build a Posting with empty account identifier.");
     }
     if (this.amount == null) {
-      return new Error("Attemping to build a Posting with empty Amount");
+      return new Error("Attempting to build a Posting with empty Amount");
+    }
+    if (this.balanceAssertionString !== undefined && this.balanceAssertion === undefined) {
+      return new Error("Attempting to build a Posting with an unevaluated balance assertion.");
     }
 
     const result = this.accountManager.requestAccountAssignment(this.accountIdentifier, this);
@@ -152,6 +203,8 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
       this.amount!,
       this.source,
       this.metadata,
+      this.balanceAssertion,
+      this.balanceAssertionOperator,
     );
   }
 }

@@ -1,6 +1,7 @@
 import { basename, isAbsolute, resolve } from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
+import { CommentMode, commentLines } from "./comment";
 import { newlineEdit } from "./newline";
 
 /** Mirrors LedgBookStatus in lib/lsp/server.ts. */
@@ -26,6 +27,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("ledg.selectBookFile", selectBookFile),
     vscode.commands.registerCommand("ledg.restartServer", restartServer),
     vscode.commands.registerTextEditorCommand("ledg.newline", insertNewline),
+    vscode.commands.registerTextEditorCommand("ledg.toggleLineComment", (editor, edit) => comment(editor, edit, "toggle")),
+    vscode.commands.registerTextEditorCommand("ledg.addLineComment", (editor, edit) => comment(editor, edit, "add")),
+    vscode.commands.registerTextEditorCommand("ledg.removeLineComment", (editor, edit) => comment(editor, edit, "remove")),
     vscode.window.onDidChangeActiveTextEditor(() => void refreshStatus()),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("ledg")) void restartServer();
@@ -125,6 +129,24 @@ function insertNewline(editor: vscode.TextEditor, edit: vscode.TextEditorEdit): 
     const start = replaceBefore === undefined ? selection.start : line.range.start;
     edit.replace(new vscode.Range(start, selection.end), (replaceBefore ?? "") + insert);
   }
+}
+
+/** Line comments in ledg documents; see comment.ts. */
+function comment(editor: vscode.TextEditor, edit: vscode.TextEditorEdit, mode: CommentMode): void {
+  const lineNumbers = new Set<number>();
+  for (const selection of editor.selections) {
+    // A selection that ends at the start of a line does not include that line
+    const last = selection.end.line > selection.start.line && selection.end.character === 0 ?
+      selection.end.line - 1 : selection.end.line;
+    for (let line = selection.start.line; line <= last; line++) lineNumbers.add(line);
+  }
+
+  const lines = [...lineNumbers].sort((a, b) => a - b).map(line => editor.document.lineAt(line));
+  const commented = commentLines(lines.map(line => line.text), mode);
+
+  lines.forEach((line, i) => {
+    if (commented[i] !== line.text) edit.replace(line.range, commented[i]);
+  });
 }
 
 interface BookPick extends vscode.QuickPickItem {

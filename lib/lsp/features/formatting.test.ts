@@ -22,6 +22,14 @@ describe('formatDocument', () => {
     expect(formatDocument(lines, KNOWN)).toEqual([]);
   });
 
+  it('keeps balance assertions intact', () => {
+    expect(formatDocument(['  \tAsset.Cash\t-5 USD = 10 USD', '  \tAsset.Cash\t= 10 USD'], KNOWN)).toEqual([]);
+    expect(format(['    Asset.Cash  -5 USD  =  10 USD', '  Asset.Cash  = 10 USD'])).toEqual([
+      '  \tAsset.Cash\t-5 USD  =  10 USD',
+      '  \tAsset.Cash\t= 10 USD',
+    ]);
+  });
+
   it('removes trailing whitespace', () => {
     expect(format(['2024-01-01 Lunch  ', '  \tAsset.Cash\t5 \t'])).toEqual(['2024-01-01 Lunch', '  \tAsset.Cash\t5']);
   });

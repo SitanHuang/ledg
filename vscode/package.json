@@ -1,8 +1,8 @@
 {
   "name": "ledg",
   "displayName": "ledg",
-  "description": "Syntax highlighting, live diagnostics and account completion for ledg journals.",
-  "version": "0.1.0",
+  "description": "Syntax highlighting, live diagnostics, balance assertions and account completion for ledg journals.",
+  "version": "0.2.1",
   "publisher": "SitanHuang",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -87,6 +87,24 @@
         "command": "ledg.restartServer",
         "title": "Restart Language Server",
         "category": "ledg"
+      },
+      {
+        "command": "ledg.toggleLineComment",
+        "title": "Toggle Line Comment",
+        "category": "ledg",
+        "enablement": "editorLangId == ledg"
+      },
+      {
+        "command": "ledg.addLineComment",
+        "title": "Add Line Comment",
+        "category": "ledg",
+        "enablement": "editorLangId == ledg"
+      },
+      {
+        "command": "ledg.removeLineComment",
+        "title": "Remove Line Comment",
+        "category": "ledg",
+        "enablement": "editorLangId == ledg"
       }
     ],
     "keybindings": [
@@ -102,6 +120,24 @@
         "key": "enter",
         "command": "ledg.newline",
         "when": "editorTextFocus && editorLangId == ledg && !editorReadonly && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode"
+      },
+      {
+        "key": "ctrl+/",
+        "mac": "cmd+/",
+        "command": "ledg.toggleLineComment",
+        "when": "editorTextFocus && editorLangId == ledg && !editorReadonly"
+      },
+      {
+        "key": "ctrl+k ctrl+c",
+        "mac": "cmd+k cmd+c",
+        "command": "ledg.addLineComment",
+        "when": "editorTextFocus && editorLangId == ledg && !editorReadonly"
+      },
+      {
+        "key": "ctrl+k ctrl+u",
+        "mac": "cmd+k cmd+u",
+        "command": "ledg.removeLineComment",
+        "when": "editorTextFocus && editorLangId == ledg && !editorReadonly"
       }
     ]
   },

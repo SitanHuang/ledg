@@ -1,14 +1,17 @@
-import { parsePostingLine, POSTING_INDENT } from "../core/parsing/journal/postingLine.ts";
+import { parseAssertDirectiveBody, parsePostingLine, POSTING_INDENT } from "../core/parsing/journal/postingLine.ts";
 import { hasResult, timestamp } from "../core/types.ts";
 
 /**
  * Where accounts appear in a journal line, relative to a cursor:
  *
  *   posting lines   (2 spaces)[description](TAB)[account](TAB)[amount]
- *   directives      YYYY-MM-DD[ HH:MM:SS] open|close Account
+ *   directives      YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] open|close Account
+ *                   YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] assert Account|[Account] =|== amount
  */
 
-const DIRECTIVE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+(?:open|close)\s+/;
+const DIRECTIVE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+(?:open|close|assert)\s+/;
+const ASSERT_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+assert\s+/;
+const UUID_SUFFIX = /\s*(?:#[A-Za-z0-9]{8})?\s*$/;
 const OPEN_DIRECTIVE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+open\s+(\S+)/;
 const TRANSACTION_HEADER = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?/;
 
@@ -36,8 +39,8 @@ export function accountAt(line: string, character: number): AccountSpan | undefi
   } else {
     const prefix = DIRECTIVE_PREFIX.exec(line);
     if (prefix) {
-      const start = prefix[0].length;
-      const text = /^\S*/.exec(line.substring(start))![0];
+      const start = prefix[0].length + (line[prefix[0].length] === '[' ? 1 : 0);
+      const text = /^[^\s\]]*/.exec(line.substring(start))![0];
       span = { start, end: start + text.length, text, inPosting: false };
     }
   }
@@ -63,6 +66,7 @@ export function accountBeingTyped(line: string, character: number): AccountSpan 
     const prefix = DIRECTIVE_PREFIX.exec(before);
     if (!prefix) return undefined;
     start = prefix[0].length;
+    if (line[start] === '[') start++;
     inPosting = false;
   }
 
@@ -72,6 +76,45 @@ export function accountBeingTyped(line: string, character: number): AccountSpan 
 
   const end = character + /^[^\s\]]*/.exec(line.substring(character))![0].length;
   return { start, end, text: line.substring(start, character), inPosting };
+}
+
+export interface ValueSpan {
+  /** 0-based offsets of the expression within the line (end-exclusive). */
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  /** A posting amount, or the expected balance of a balance assertion. */
+  readonly kind: "amount" | "assertion";
+  /** True for an `assert` directive, false for a posting. */
+  readonly directive: boolean;
+}
+
+/** The amount or balance assertion expression under `character`, if any. */
+export function valueSpanAt(line: string, character: number): ValueSpan | undefined {
+  const spans: ValueSpan[] = [];
+
+  if (isPostingLine(line)) {
+    const posting = parsePostingLine(line);
+    if (hasResult(posting)) {
+      if (posting.amount && posting.amountStart !== undefined) {
+        spans.push({ start: posting.amountStart, end: posting.amountEnd!, text: posting.amount, kind: "amount", directive: false });
+      }
+      if (posting.assertion && posting.assertionStart !== undefined) {
+        spans.push({ start: posting.assertionStart, end: posting.assertionEnd!, text: posting.assertion, kind: "assertion", directive: false });
+      }
+    }
+  } else {
+    const prefix = ASSERT_PREFIX.exec(line);
+    if (prefix) {
+      const offset = prefix[0].length;
+      const body = parseAssertDirectiveBody(line.substring(offset).replace(UUID_SUFFIX, ""), offset);
+      if (hasResult(body)) {
+        spans.push({ start: body.assertionStart, end: body.assertionEnd, text: body.assertion, kind: "assertion", directive: true });
+      }
+    }
+  }
+
+  return spans.find(span => character >= span.start && character <= span.end);
 }
 
 /** Date of the transaction that line `lineNumber` belongs to, if any. */

@@ -34,7 +34,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
     type: "string",
     description: "Redirect process.stdout to the piped command if the buffered output is longer than terminal height.",
     longDescription: [
-      "An useful example is to put the following into your ~/.ledg2rc:",
+      "A useful example is to put the following into your ~/.ledg2rc:",
       "  ```.ledg2rc",
       "  pipe-console-long = \"less -X -r -S +G -~ -F -\"",
       "  ```",
@@ -45,7 +45,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
     type: "string",
     description: "Redirect process.stdout to the piped command if the buffered output is shorter than terminal height.",
     longDescription: [
-      "An useful example is to put the following into your ~/.ledg2rc:",
+      "A useful example is to put the following into your ~/.ledg2rc:",
       "  ```.ledg2rc",
       "  pipe-console-short = \"less -X -r -S -F -\"",
       "  ```",
@@ -225,7 +225,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
 
         if (group.groupName !== undefined) {
           if (!isValidCurrencyCode(group.groupName)) {
-            error = new ArgParseError(`Spec "--${option.name}" contains an invalid curreny code as group name.`);
+            error = new ArgParseError(`Spec "--${option.name}" contains an invalid currency code as group name.`);
             return;
           }
           const currency = journal.currencyProvider.getOrCreateCurrencyById(group.groupName);

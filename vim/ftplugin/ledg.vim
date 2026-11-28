@@ -16,6 +16,15 @@ setlocal colorcolumn=
 
 setlocal foldmethod=syntax
 
+" Comments start in the first column (see autoload/ledg/comment.vim). Set
+" g:ledg_no_comment_maps to keep another plugin's 'gc'.
+setlocal commentstring=;\ %s
+if !get(g:, 'ledg_no_comment_maps', 0)
+  nnoremap <buffer><expr> gc ledg#comment#operator('')
+  xnoremap <buffer><expr> gc ledg#comment#operator('')
+  nnoremap <buffer><expr> gcc ledg#comment#operator('') . '_'
+endif
+
 augroup ledg_buffer
   autocmd! * <buffer>
   autocmd BufWritePre <buffer> :%s/\s\+$//e

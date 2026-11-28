@@ -1,11 +1,24 @@
 import { SourceDescriptor } from "../data/sourceDescriptor.ts";
 import { BoundPosting, Posting, PostingBuilder } from "./posting.ts";
-import { TransactionID } from "./types.ts";
+import { BalanceAssertionOperator, TransactionID } from "./types.ts";
 import { LedgObject, LedgObjectBuilder, Metadata } from "../data/ledgObject.ts";
 import { isOk, Maybe, Ok, Result, timestamp } from "../types.ts";
 import { TransactionAutoBalanceError, TransactionAutoBalancer } from "./transactionAutoBalancer.ts";
 import { TransactionValidationService } from "./transactionValidationService.ts";
 import { AccountIdentifier } from "./account.ts";
+import { Amount } from "./amount.ts";
+
+/**
+ * An "assert" directive: the account's expected balance at the transaction's
+ * date (and, separately, at its date2). `virtual` is set when the account is
+ * written in brackets, which makes "=" assert the balance of virtual postings.
+ */
+export interface BalanceAssertionDirective {
+  readonly account: AccountIdentifier;
+  readonly virtual: boolean;
+  readonly operator: BalanceAssertionOperator;
+  readonly expected: Amount;
+}
 
 export class Transaction implements LedgObject {
   constructor(
@@ -21,6 +34,8 @@ export class Transaction implements LedgObject {
     public readonly accountOpened: AccountIdentifier | undefined = undefined,
     // Below is only for "close xxxx" directives
     public readonly accountClosed: AccountIdentifier | undefined = undefined,
+    // Below is only for "assert xxxx =|== <amount>" directives
+    public readonly balanceAssertion: BalanceAssertionDirective | undefined = undefined,
   ) {}
 };
 
@@ -28,6 +43,13 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
   protected postingBuilders: PostingBuilder[] = [];
   public accountOpened: AccountIdentifier | undefined = undefined;
   public accountClosed: AccountIdentifier | undefined = undefined;
+  public balanceAssertion: {
+    account: AccountIdentifier;
+    virtual: boolean;
+    operator: BalanceAssertionOperator;
+    amountString: string;
+    expected?: Amount;
+  } | undefined = undefined;
   public transactionValidationService?: TransactionValidationService;
 
   public insertionOrder = 0;
@@ -45,6 +67,21 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
   }
   withAccountClosed(accountClosed: AccountIdentifier): this {
     this.accountClosed = accountClosed;
+    return this;
+  }
+  withBalanceAssertion(
+    account: AccountIdentifier,
+    amountString: string,
+    operator: BalanceAssertionOperator = "=",
+    virtual = false,
+  ): this {
+    this.balanceAssertion = { account, virtual, operator, amountString };
+    return this;
+  }
+  withBalanceAssertionAmount(expected: Amount): this {
+    if (this.balanceAssertion) {
+      this.balanceAssertion.expected = expected;
+    }
     return this;
   }
 
@@ -111,6 +148,17 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
     if ((this.accountClosed || this.accountOpened) && this.date !== this.date2)
       return new Error("Account open/close directives cannot have an auxiliary date.");
 
+    if (this.balanceAssertion) {
+      if (this.accountClosed || this.accountOpened)
+        return new Error("Transaction cannot assert a balance and open or close accounts at the same time.");
+      if (this.balanceAssertion.account.length === 0)
+        return new Error("Account name to be asserted cannot be empty.");
+      if (this.postingBuilders.length)
+        return new Error("Balance assertion directives cannot have postings.");
+      if (!this.balanceAssertion.expected)
+        return new Error("Attempting to build a balance assertion with an unevaluated amount.");
+    }
+
     if (!this.transactionValidationService)
       return new Error("TransactionValidationService is null.");
 
@@ -169,6 +217,12 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
       this.insertionOrder,
       this.accountOpened,
       this.accountClosed,
+      this.balanceAssertion && {
+        account: this.balanceAssertion.account,
+        virtual: this.balanceAssertion.virtual,
+        operator: this.balanceAssertion.operator,
+        expected: this.balanceAssertion.expected!,
+      },
     );
 
     for (let i = 0; i < postings.length; i++) {

@@ -36,7 +36,9 @@ syn match ledgFunction "\<[A-Z]\+\ze(" contained
 syn region ledgCurrencyAmount start="\[" end="\]" contained contains=ledgNumber,ledgCurrency,ledgOperator,ledgParen
 syn match ledgCurrency "\v([A-Z]{3}|[$£€])" contained
 syn match ledgParen "[()]" contained
-syn match ledgTransferAmount "\v.*" contained contains=ledgNumber,ledgOperator,ledgFunction,ledgCurrencyAmount,ledgParen,ledgComma,ledgString
+syn match ledgTransferAmount "\v.*" contained contains=ledgNumber,ledgOperator,ledgFunction,ledgCurrencyAmount,ledgParen,ledgComma,ledgString,ledgAssertionOperator
+" Balance assertion: [amount] =|== [expected balance]
+syn match ledgAssertionOperator "\v(\s)@1<=\=\=?(\s|$)@=" contained
 
 " Metadata and special marks
 syn region ledgMeta start="^  ;" end="$" keepend contains=ledgPostingPending,ledgDateInMeta,ledgMetaKey
@@ -46,13 +48,16 @@ syn match ledgPostingPending "!" contained
 
 " Main transaction structure
 syn region ledgEntry start="\v\s+" end="\v^([0-9a-zA-Z])@=" keepend contained fold
-                    \ contains=ledgPending,ledgUUID,ledgComment,ledgMeta,ledgTransfer,ledgEvent,ledgOpen,ledgClose
+                    \ contains=ledgPending,ledgUUID,ledgComment,ledgMeta,ledgTransfer,ledgEvent,ledgOpen,ledgClose,ledgAssert
                     \ nextgroup=ledgDate
 syn match ledgPending "!" contained
 syn match ledgEvent "event " nextgroup=ledgEventType
 syn match ledgEventType "\S\+" contained
 syn match ledgOpen "open " nextgroup=ledgAccount
 syn match ledgClose "close " nextgroup=ledgAccount
+syn match ledgAssert "assert " nextgroup=ledgAssertAccount
+syn match ledgAssertAccount "\v\[[^\]]*\]|\S+" contained contains=ledgAccount,ledgVirtualAccount skipwhite nextgroup=ledgAssertAmount
+syn match ledgAssertAmount "\v.{-}\ze\s*(\#[a-zA-Z0-9]{8})?\s*$" contained contains=ledgNumber,ledgOperator,ledgFunction,ledgCurrencyAmount,ledgParen,ledgString,ledgAssertionOperator
 
 " Error highlighting
 syn match ledgWrongSyntax1 "\v^\t.*$"
@@ -64,6 +69,9 @@ hi def link ledgEvent Keyword
 hi def link ledgEventType Type
 hi def link ledgOpen Keyword
 hi def link ledgClose Keyword
+hi def link ledgAssert Keyword
+hi def link ledgAssertionOperator Keyword
+hi def link ledgAssertAmount Number
 hi def link ledgUUID Identifier
 hi def link ledgPending Error
 hi def link ledgPostingPending Error

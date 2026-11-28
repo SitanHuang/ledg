@@ -47,6 +47,14 @@
     "transactionDescription": {
       "patterns": [
         {
+          "match": "(assert)\\s+(\\[[^\\]]*\\]|\\S+)\\s*(.*)$",
+          "captures": {
+            "1": { "name": "keyword.other.directive.ledg" },
+            "2": { "patterns": [{ "include": "#account" }] },
+            "3": { "patterns": [{ "include": "#valueExpression" }] }
+          }
+        },
+        {
           "match": "(open|close)\\s+(\\S+)(.*)$",
           "captures": {
             "1": { "name": "keyword.other.directive.ledg" },
@@ -161,6 +169,11 @@
         },
         { "include": "#number" },
         { "include": "#currency" },
+        {
+          "comment": "balance assertion: [amount] =|== [expected balance]",
+          "match": "(?<=\\s)==?(?=\\s|$)",
+          "name": "keyword.operator.assertion.ledg"
+        },
         {
           "match": "[-+*/]",
           "name": "keyword.operator.arithmetic.ledg"

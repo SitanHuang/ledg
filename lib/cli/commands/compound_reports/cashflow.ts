@@ -6,7 +6,7 @@ import { CompoundReportCommand } from "./compound.ts";
 
 export class CashflowCommand extends CompoundReportCommand {
   constructor() {
-    super("cashflow", "Produce an cashflow report.");
+    super("cashflow", "Produce a cash flow report.");
   }
 
   override build(): void {

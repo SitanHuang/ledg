@@ -41,6 +41,14 @@ And provides features:
     - in price files:
       - press P and hit space
 
+### Comments
+
+In journal files, `gc{motion}`, `gcc` and visual `gc` toggle `; ` in the first
+column. A `;` after the two-space indentation starts metadata rather than a
+comment, so these mappings replace those of comment plugins (and the built-in
+`gc` of Vim 9.1 and Neovim), which insert it after the indentation. Set
+`g:ledg_no_comment_maps` to `1` to keep another plugin's `gc`.
+
 ### Account completion
 
 In journal files, account names complete one segment at a time:
