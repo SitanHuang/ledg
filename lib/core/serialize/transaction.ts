@@ -131,21 +131,42 @@ export function serializeTransaction(
       builder.push(account);
     }
 
-    if ((useSourceText && posting.amount.sourceString?.length) || !useSourceText) {
+    const assertion = posting.balanceAssertion;
+
+    if ((useSourceText && posting.amount.sourceString?.length) || !useSourceText || assertion) {
       builder.push(!ledgerCompatible ? '\t' : ' '.repeat(Math.max(2, 45 - account.length - (posting.metadata.virt ? 2 : 0))));  // 2 is min by hledger
     }
 
-    builder.push(
-      (
-        useSourceText && posting.amount.sourceString !== undefined ?
-          posting.amount.sourceString :
-          posting.amount.toString(amountFormat)
-      ),
-      LN
+    const amountText = useSourceText && posting.amount.sourceString !== undefined ?
+      posting.amount.sourceString :
+      posting.amount.toString(amountFormat);
+
+    builder.push(amountText);
+
+    const assertionText = assertion && (
+      useSourceText && assertion.sourceString !== undefined ?
+        assertion.sourceString :
+        assertion.toString(amountFormat) || "0"
     );
+
+    // hledger's "==" also asserts that no other commodity is held, matching
+    // ledg's assertions, but only for a single commodity
+    const ledgerAssertion = ledgerCompatible && assertion && assertion.getEntries().length <= 1;
+
+    if (assertionText && !ledgerCompatible) {
+      builder.push(amountText ? ' = ' : '= ', assertionText);
+    } else if (assertionText && ledgerAssertion) {
+      builder.push(' == ', assertionText);
+    }
+
+    builder.push(LN);
 
     if (ledgerCompatible && ownDesc) {
       builder.push('  ; ', posting.description, LN);
+    }
+
+    if (assertionText && ledgerCompatible && !ledgerAssertion) {
+      builder.push('  ; ledg balance assertion: ', assertionText, LN);
     }
 
     const pendingHeader = posting.metadata.pending === true && txn.metadata.pending !== posting.metadata.pending;

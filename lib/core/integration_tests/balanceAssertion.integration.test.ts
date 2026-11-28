@@ -4,6 +4,7 @@ import { InputStreamJournalReader } from '../parsing/journal/inputStreamJournalR
 import { JournalReaderAdapter } from '../pipelines/adapters/journalReaderAdapter.ts';
 import { DefaultTransactionPipeline } from '../pipelines/transactionPipeline.ts';
 import { Ok } from '../types.ts';
+import { serializeTransaction } from '../serialize/transaction.ts';
 import { getErrorMessages } from '../utils/debugErrorTools.ts';
 
 async function parseSrc(src: string[], journal?: Journal) {
@@ -99,8 +100,162 @@ describe.sequential('Integration: balance assertions and account events by posti
     ]);
 
     expect(message).toContain('Last postings by date and date2:');
-    expect(message).toMatch(/2024-01-02 +deposit +10(\.0+)? USD +10(\.0+)? USD/);
-    expect(message).toMatch(/2024-01-05 +Groceries +-3(\.0+)? USD +7(\.0+)? USD/);
-    expect(message).toMatch(/2024-01-06 +Own description +1(\.0+)? USD +8(\.0+)? USD/);
+    expect(message).toMatch(/2024-01-02 +deposit +\+10 USD +10 USD\n/);
+    expect(message).toMatch(/2024-01-05 +Groceries +-3 USD +7 USD\n/);
+    expect(message).toMatch(/2024-01-06 +Own description +\+1 USD +8 USD/);
+  });
+
+  describe('posting assertions', () => {
+    it('checks the balance after the posting', async () => {
+      expect(await parseSrc([
+        ...OPENING.slice(0, 3),
+        '  \ta\t10 USD = 10 USD',
+        '  \tb',
+      ])).toBe(Ok);
+
+      const message = await errorOf([
+        ...OPENING.slice(0, 3),
+        '  \ta\t10 USD = 9 USD',
+        '  \tb',
+      ]);
+      expect(message).toContain('Balance assertion for "a" failed: expected 9 USD, but the balance is 10 USD (difference +1 USD).');
+      // located at the posting line
+      expect(message).toMatch(/\(Line 3\)\n\s*\ta\t10 USD = 9 USD/);
+    });
+
+    it('counts the postings of its own transaction up to and including itself', async () => {
+      expect(await parseSrc([
+        ...OPENING,
+        '2024-01-05 two postings',
+        '  \ta\t1 USD = 11 USD',
+        '  \ta\t2 USD = 13 USD',
+        '  \tb',
+      ])).toBe(Ok);
+
+      expect(await errorOf([
+        ...OPENING,
+        '2024-01-05 two postings',
+        '  \ta\t1 USD = 13 USD',
+        '  \ta\t2 USD',
+        '  \tb',
+      ])).toMatch(/expected 13 USD, but the balance is 11/);
+    });
+
+    it('breaks ties at the same instant by read order', async () => {
+      const src = [
+        ...OPENING,
+        '2024-01-05 read first',
+        '  \ta\t1 USD',
+        '  \tb',
+        '2024-01-05 asserting',
+        '  \ta\t1 USD = 12 USD',
+        '  \tb',
+        '2024-01-05 read after',
+        '  \ta\t1 USD',
+        '  \tb',
+      ];
+      expect(await parseSrc(src)).toBe(Ok);
+    });
+
+    it('moves with posting date overrides', async () => {
+      const src = (expected: string) => [
+        ...OPENING,
+        '2024-01-03 dated earlier than its posting',
+        '  \ta\t5 USD = ' + expected,
+        '  ; 2024-01-20=2024-01-20',
+        '  \tb',
+        '2024-01-10 in between',
+        '  \ta\t1 USD',
+        '  \tb',
+      ];
+      expect(await parseSrc(src('16 USD'))).toBe(Ok);
+      expect(await errorOf(src('15 USD'))).toMatch(/expected 15 USD, but the balance is 16/);
+    });
+
+    it('checks both views, and retraces only the failing one', async () => {
+      const message = await errorOf([
+        ...OPENING,
+        '2024-01-05=2024-01-15 cleared later',
+        '  \ta\t-10 USD = 0',
+        '  \tb',
+        '2024-01-10 in between',
+        '  \ta\t1 USD',
+        '  \tb',
+      ]);
+
+      expect(message).toContain('but the balance is 1 USD by date2 (difference +1 USD).');
+      expect(message).not.toContain('Last postings by date:');
+      expect(message).toContain('Last postings by date2:');
+    });
+
+    it('compares every currency exactly', async () => {
+      const src = (expected: string) => [
+        ...OPENING,
+        '2024-01-05 euros',
+        '  \ta\t[1 EUR] / 3',
+        '  \tb',
+        '2024-01-06 more euros',
+        '  \ta\t[2 EUR] / 3 = ' + expected,
+        '  \tb',
+      ];
+      expect(await parseSrc(src('[10 USD] + [1 EUR]'))).toBe(Ok);
+      expect(await errorOf(src('10 USD'))).toContain('(difference +1 EUR)');
+      expect(await errorOf(src('[10 USD] + [0.9999999999 EUR]'))).toMatch(/Balance assertion for "a" failed/);
+    });
+
+    it('auto-balances an empty amount before asserting', async () => {
+      const src = (expected: string) => [
+        ...OPENING,
+        '2024-01-05 auto-balanced',
+        '  \tb\t-3 USD',
+        '  \ta\t= ' + expected,
+      ];
+      expect(await parseSrc(src('13 USD'))).toBe(Ok);
+      expect(await errorOf(src('7 USD'))).toMatch(/expected 7 USD, but the balance is 13/);
+    });
+
+    it('reports invalid assertion expressions', async () => {
+      expect(await errorOf([
+        ...OPENING.slice(0, 3),
+        '  \ta\t10 USD = (',
+        '  \tb',
+      ])).not.toMatch(/Balance assertion for/);
+
+      expect(await errorOf([
+        ...OPENING.slice(0, 3),
+        '  \ta\t10 USD = 1 = 2',
+        '  \tb',
+      ])).toMatch(/Multiple balance assertions/);
+    });
+
+    it('serializes assertions', async () => {
+      const journal = Journal.create();
+      expect(await parseSrc([
+        ...OPENING.slice(0, 2),
+        '2024-01-02 deposit #aaaaaaaa',
+        '  \ta\t[20 USD] / 2 = [10 USD]',
+        '  \tb\t= -10 USD',
+        '2024-01-03 euros #bbbbbbbb',
+        '  \ta\t1 EUR = [10 USD] + [1 EUR]',
+        '  \tb',
+      ], journal)).toBe(Ok);
+
+      const store = journal.transactionStore;
+      const deposit = store.getTransactionById('aaaaaaaa')!;
+      const euros = store.getTransactionById('bbbbbbbb')!;
+
+      expect(serializeTransaction(deposit, { lineDelimiter: '\n', useSourceText: true }))
+        .toBe('2024-01-02 deposit #aaaaaaaa\n  \ta\t[20 USD] / 2 = [10 USD]\n  \tb\t= -10 USD\n\n');
+
+      expect(serializeTransaction(deposit, { lineDelimiter: '\n', useSourceText: false }))
+        .toBe('2024-01-02 deposit #aaaaaaaa\n  \ta\t10 USD = 10 USD\n  \tb\t-10 USD = -10 USD\n\n');
+
+      const ledger = serializeTransaction(deposit, { lineDelimiter: '\n', ledgerCompatible: true });
+      expect(ledger).toMatch(/ {2}a +10 USD == 10 USD\n/);
+
+      // hledger cannot assert several commodities on one posting
+      const ledgerEuros = serializeTransaction(euros, { lineDelimiter: '\n', ledgerCompatible: true });
+      expect(ledgerEuros).toMatch(/ {2}a +1 EUR\n {2}; ledg balance assertion: 10 USD, 1 EUR\n/);
+    });
   });
 });

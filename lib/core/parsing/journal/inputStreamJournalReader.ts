@@ -395,6 +395,10 @@ export class InputStreamJournalReader extends JournalReader {
     // Per spec, when user leaves empty, it is "".
     posting.withAmountString(postingLine.amount ?? "");
 
+    if (postingLine.assertion !== undefined) {
+      posting.withBalanceAssertionString(postingLine.assertion);
+    }
+
     currentTxn.appendPostingBuilder(posting);
 
     return Ok;

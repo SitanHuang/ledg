@@ -18,6 +18,8 @@ export class Posting implements LedgObject {
     public readonly amount: Amount,
     public readonly source: SourceDescriptor,
     public readonly metadata: Metadata = {},
+    /** Expected balance of the account after this posting, if asserted. */
+    public readonly balanceAssertion: Amount | undefined = undefined,
   ) {}
 }
 
@@ -36,7 +38,8 @@ export class BoundPosting extends Posting {
       posting.account,
       posting.amount,
       posting.source,
-      posting.metadata
+      posting.metadata,
+      posting.balanceAssertion,
     );
 
     this.transaction = transaction;
@@ -48,6 +51,8 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
   protected accountIdentifier?: AccountIdentifier;
   protected amount?: Amount;
   protected amountString?: string;
+  protected balanceAssertion?: Amount;
+  protected balanceAssertionString?: string;
   public accountManager?: AccountManager
 
   constructor(
@@ -74,6 +79,12 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
   }
   public getAmountString() {
     return this.amountString;
+  }
+  public getBalanceAssertion() {
+    return this.balanceAssertion;
+  }
+  public getBalanceAssertionString() {
+    return this.balanceAssertionString;
   }
   /**
    * Inherits date, date2, desc, and metadata (shallow copy) from a TransactionBuilder.
@@ -117,6 +128,17 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
     return this;
   }
 
+  /** Expression of the account's expected balance after this posting. */
+  withBalanceAssertionString(balanceAssertionString: string): this {
+    this.balanceAssertionString = balanceAssertionString;
+    return this;
+  }
+
+  withBalanceAssertion(balanceAssertion: Amount): this {
+    this.balanceAssertion = balanceAssertion;
+    return this;
+  }
+
   private assignedAccount?: Account;
 
   override isBuildable(): Maybe<Error> {
@@ -136,6 +158,9 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
     }
     if (this.amount == null) {
       return new Error("Attemping to build a Posting with empty Amount");
+    }
+    if (this.balanceAssertionString !== undefined && this.balanceAssertion === undefined) {
+      return new Error("Attemping to build a Posting with an unevaluated balance assertion.");
     }
 
     const result = this.accountManager.requestAccountAssignment(this.accountIdentifier, this);
@@ -163,6 +188,7 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
       this.amount!,
       this.source,
       this.metadata,
+      this.balanceAssertion,
     );
   }
 }

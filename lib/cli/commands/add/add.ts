@@ -5,6 +5,7 @@ import { TransactionBuilder } from "../../../core/accounting/transaction.ts";
 import { validateMetadataKeyValPair } from "../../../core/data/ledgObject.ts";
 import { NullSourceDescriptor } from "../../../core/data/sourceDescriptor.ts";
 import { sniffLineEnding } from "../../../core/parsing/journal/inputStreamJournalReader.ts";
+import { splitBalanceAssertion } from "../../../core/parsing/journal/postingLine.ts";
 import { DefaultTransactionPipeline } from "../../../core/pipelines/transactionPipeline.ts";
 import { QueryEngine } from "../../../core/reports/query/queryEngine.ts";
 import { QueryPolicy } from "../../../core/reports/query/queryPolicy.ts";
@@ -89,7 +90,7 @@ export class AddCommand extends LedgCommand {
     super(
       "add",
       "Append a transaction to file. Wrap account glob in brackets (\"[...]\") for virtual postings.",
-      "<txn desc> [ [<account glob> [desc:<posting desc>] <amount expr>] ... ] [<account glob> [desc:<posting desc>] [amount expr]]]"
+      "<txn desc> [ [<account glob> [desc:<posting desc>] <amount expr>[ = <balance>]] ... ] [<account glob> [desc:<posting desc>] [amount expr][ = <balance>]]]"
     );
   }
 
@@ -295,9 +296,17 @@ export class AddCommand extends LedgCommand {
         lookahead = positionals[++i]?.raw; // consume another
       }
 
-      // Per spec, when user leaves empty, it is "".
-      const amntStr = lookahead ?? "";
-      posting.withAmountString(amntStr);
+      // Per spec, when user leaves empty, it is "". The amount may end in a
+      // balance assertion, as in journal files: "<amount expr> = <balance>"
+      const amount = splitBalanceAssertion(lookahead ?? "");
+      if (amount instanceof Error) {
+        return amount;
+      }
+
+      posting.withAmountString(amount.amount);
+      if (amount.assertion !== undefined) {
+        posting.withBalanceAssertionString(amount.assertion);
+      }
 
       txnBuilder.appendPostingBuilder(posting);
     }

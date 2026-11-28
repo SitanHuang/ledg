@@ -144,6 +144,19 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
 
         pb.withAmount(amnt);
       }
+
+      const assertionString = pb.getBalanceAssertionString();
+
+      if (!pb.getBalanceAssertion() && assertionString !== undefined) {
+        const assertionRes = this.valueParser.evaluateValueExpression(
+          assertionString,
+          this.currencyProvider,
+        );
+        if (!isSome(assertionRes))
+          return assertionRes;
+
+        pb.withBalanceAssertion(assertionRes as Amount);
+      }
     }
 
     const balanceMaybe = builder.autoBalance(this.autoBalancer);
@@ -159,7 +172,39 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
 
     builder.commitChanges(this.commitRegistry);
 
-    return this.store.insertTransaction(txn);
+    const inserted = this.store.insertTransaction(txn);
+    if (!isOk(inserted)) {
+      return inserted;
+    }
+
+    this.registerPostingAssertions(txn);
+
+    return Ok;
+  }
+
+  /**
+   * Registers the balance assertions written on postings; each one includes
+   * the postings of its own transaction up to and including itself.
+   */
+  private registerPostingAssertions(txn: Transaction): void {
+    const postings = txn.postings;
+
+    for (let i = 0; i < postings.length; i++) {
+      const posting = postings[i];
+
+      if (posting.balanceAssertion === undefined) continue;
+
+      this.balanceAssertionService.register({
+        kind: "posting",
+        account: posting.account,
+        date: posting.date,
+        date2: posting.date2,
+        order: txn.insertionOrder,
+        index: i,
+        expected: posting.balanceAssertion,
+        source: posting.source,
+      });
+    }
   }
 
   processPriceDirective(date: timestamp, cur1Id: string, rateExpr: string): Maybe {

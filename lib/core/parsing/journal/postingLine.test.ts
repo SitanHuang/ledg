@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePostingLine, PostingLine, PostingLineSyntaxError } from './postingLine.ts';
+import { parsePostingLine, PostingLine, PostingLineSyntaxError, splitBalanceAssertion } from './postingLine.ts';
 
 function parse(line: string): PostingLine {
   const result = parsePostingLine(line);
@@ -75,6 +75,54 @@ describe('parsePostingLine', () => {
 
   it('ignores fields after the amount', () => {
     expect(parse('  \tAsset\t1\textra').amount).toBe('1');
+  });
+
+  it('splits a balance assertion off the amount with exact offsets', () => {
+    const line = '  \tAsset.Cash\t -10 USD  =  [500 USD] + [3 EUR] ';
+    const posting = parse(line);
+
+    expect(posting.amount).toBe('-10 USD');
+    expect(slice(line, posting.amountStart, posting.amountEnd)).toBe('-10 USD');
+    expect(posting.assertion).toBe('[500 USD] + [3 EUR]');
+    expect(slice(line, posting.assertionStart, posting.assertionEnd)).toBe('[500 USD] + [3 EUR]');
+  });
+
+  it('accepts a balance assertion on an empty amount', () => {
+    const line = '  \tAsset.Cash\t= 500 USD';
+    const posting = parse(line);
+
+    expect(posting.amount).toBe('');
+    expect(posting.amountStart).toBe(posting.amountEnd);
+    expect(posting.assertion).toBe('500 USD');
+  });
+
+  it('has no assertion without a separator', () => {
+    expect(parse('  \tAsset\t5').assertion).toBeUndefined();
+    expect(parse('  \tAsset\t5').assertionStart).toBeUndefined();
+  });
+
+  it.each([
+    ['10 USD=5 USD', { amount: '10 USD=5 USD' }],
+    ['10 X= = 5 X=', { amount: '10 X=', assertion: '5 X=' }],
+    ['round([1 USD] = 2)', { amount: 'round([1 USD] = 2)' }],
+    ['[1 USD] + f(" = ")', { amount: '[1 USD] + f(" = ")' }],
+    ["f('\\' = ') = 1", { amount: "f('\\' = ')", assertion: '1' }],
+    ['5\t=\t6', { amount: '5', assertion: '6' }],
+    ['', { amount: '' }],
+  ])('splits %j', (text, expected) => {
+    expect(splitBalanceAssertion(text)).toEqual(expected);
+  });
+
+  it.each([
+    ['  \tAsset\t5 =', 'Empty balance assertion.'],
+    ['  \tAsset\t5 =   ', 'Empty balance assertion.'],
+    ['  \tAsset\t= ', 'Empty balance assertion.'],
+    ['  \tAsset\t5 = 6 = 7', 'Multiple balance assertions.'],
+  ])('rejects the assertion in %j', (line, message) => {
+    const result = parsePostingLine(line);
+
+    expect(result).toBeInstanceOf(PostingLineSyntaxError);
+    expect((result as Error).message).toBe(message);
   });
 
   it.each([

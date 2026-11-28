@@ -7,7 +7,7 @@ export class TransactionProcessingError extends Error {
   protected readonly __transactionProcessingErrorBrand = undefined;
 
   constructor(public readonly source: SourceDescriptor, cause: Error) {
-    super(cause.message);
+    super("Error commiting TransactionBuilder.");
     this.cause = cause;
   }
 }

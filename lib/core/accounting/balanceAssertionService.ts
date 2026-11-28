@@ -182,8 +182,11 @@ function sweep(
   return result;
 }
 
-function formatAmount(amount: Amount): string {
-  return amount.toString() || "0";
+const AMOUNT_FORMAT = { minFractionDigits: 0 };
+const CHANGE_FORMAT = { minFractionDigits: 0, showPlus: true };
+
+function formatAmount(amount: Amount, format = AMOUNT_FORMAT): string {
+  return amount.toString(format) || "0";
 }
 
 function formatDate(time: timestamp): string {
@@ -202,11 +205,13 @@ function errorFor({ assertion, views }: Failure): BalanceAssertionError {
       `for evaluation methods ["primary-date-only"; "auxiliary-date-only"].`
     );
   } else {
-    const found = failing
-      .map(view => `${formatAmount(views[view].balance)} by ${view}`)
-      .join(" and ");
-    const difference = failing
-      .map(view => formatAmount(views[view].balance.minus(assertion.expected)))
+    // Name the views only when they disagree
+    const agree = failing.length === 2 && views.date.balance.minus(views.date2.balance).isStrictlyZero();
+    const found = agree ?
+      formatAmount(views.date.balance) :
+      failing.map(view => `${formatAmount(views[view].balance)} by ${view}`).join(" and ");
+    const difference = (agree ? failing.slice(0, 1) : failing)
+      .map(view => formatAmount(views[view].balance.minus(assertion.expected), CHANGE_FORMAT))
       .join(" and ");
     lines.push(
       `Balance assertion for "${assertion.account.identifier}" failed: expected ` +
@@ -246,7 +251,7 @@ function traceLines({ postings, count }: ViewBalance, view: View): string[] {
 
   const rows = shown.map(posting => {
     running = running.plus(posting.amount);
-    return [formatDate(posting[view]), truncate(posting.description), formatAmount(posting.amount), formatAmount(running)];
+    return [formatDate(posting[view]), truncate(posting.description), formatAmount(posting.amount, CHANGE_FORMAT), formatAmount(running)];
   });
 
   const widths = [0, 1, 2, 3].map(i => Math.max(...rows.map(row => row[i].length)));
