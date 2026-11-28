@@ -26,6 +26,9 @@ export class InputStreamSourceDescriptor implements SourceDescriptor {
 }
 
 export class InputStreamJournalReaderParseError extends SourceableError {
+  /** The message without file and line decorations. */
+  public readonly reason: string;
+
   constructor(
     public readonly filePath: string,
     public readonly source: string,
@@ -38,6 +41,7 @@ export class InputStreamJournalReaderParseError extends SourceableError {
       source,
       line,
     );
+    this.reason = message;
   }
 }
 

@@ -68,3 +68,34 @@ Options:
     (Vim 9.1+ `'autocomplete'`)
   - `g:ledg_complete`: set to `'none'` when a language server provides
     completion instead
+
+### Language server
+
+`ledg lsp` adds live diagnostics (the book is recompiled as you type), account
+globs in completion (`*flight`, `..amz`), hover balances, and go to an
+account's `open` directive. With [coc.nvim](https://github.com/neoclide/coc.nvim),
+add to `:CocConfig`:
+
+```json
+{
+  "languageserver": {
+    "ledg": {
+      "command": "ledg",
+      "args": ["lsp"],
+      "filetypes": ["ledg"],
+      "rootPatterns": [".ledg2rc"]
+    }
+  }
+}
+```
+
+With Neovim 0.11+'s built-in client:
+
+```lua
+vim.lsp.config('ledg', { cmd = { 'ledg', 'lsp' }, filetypes = { 'ledg' }, root_markers = { '.ledg2rc' } })
+vim.lsp.enable('ledg')
+```
+
+Then set `let g:ledg_complete = 'none'` so that the plugin's own completion
+does not compete with the language server's. `<Tab>` keeps inserting a literal
+tab in journal files; accept a suggestion with `<CR>` or `<C-y>`.
