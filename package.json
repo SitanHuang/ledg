@@ -11,7 +11,8 @@
     "run": "node out/cli/entry.js",
     "buildrun": "npm run build && node out/cli/entry.js",
     "esbuild": "esbuild --bundle lib/cli/entry.ts --minify --platform=node --outfile=./bin/ledg2.cjs --legal-comments=none --tree-shaking=true && node dev_tools/package_binary.mjs",
-    "binary": "npm run buildtest && npm run esbuild"
+    "binary": "npm run buildtest && npm run esbuild",
+    "vim:install": "node dev_tools/install_vim.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.24.0",
