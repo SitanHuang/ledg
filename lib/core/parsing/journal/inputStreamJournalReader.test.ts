@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { afterAll, describe, expect, it } from 'vitest';
 import { TransactionBuilder } from '../../accounting/transaction.ts';
 import { isOk, Ok } from '../../types.ts';
-import { InputStreamJournalReader, InputStreamSourceDescriptor } from './inputStreamJournalReader.ts';
+import { InputStreamJournalReader, InputStreamJournalReaderParseError, InputStreamSourceDescriptor } from './inputStreamJournalReader.ts';
 
 async function readAll(reader: InputStreamJournalReader) {
   const txns: TransactionBuilder[] = [];
@@ -680,6 +680,21 @@ describe('Open directive parsing', () => {
 });
 
 describe('Metadata parsing', () => {
+  it('locates invalid metadata JSON at its line', async () => {
+    const reader = InputStreamJournalReader.fromString([
+      '2024-01-01 txn',
+      '  ;note:"ok"',
+      '  ;note:{oops',
+    ].join('\n'));
+
+    const error = await readAll(reader).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(InputStreamJournalReaderParseError);
+    expect((error as InputStreamJournalReaderParseError).line).toBe(2);
+    expect((error as InputStreamJournalReaderParseError).reason).toBe('Invalid metadata JSON.');
+    expect((error as Error).cause).toBeInstanceOf(SyntaxError);
+  });
+
   it('parses string transaction metadata', async () => {
     const src = [
       '2025-10-01 txn',

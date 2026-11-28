@@ -417,7 +417,7 @@ export class InputStreamJournalReader extends JournalReader {
         return this.raiseError(this.currentLine, errMsg);
       obj.metadata[key] = val;
     } catch (e) {
-      return e as Error;
+      return this.raiseError(this.currentLine, "Invalid metadata JSON.", e as Error);
     }
 
     return Ok;
