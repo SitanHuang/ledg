@@ -152,7 +152,7 @@ difference (balance minus expected), and the last postings that make up the
 balance, with a running total:
 
 ```
-Error: Error in "book.ledg: Error commiting TransactionBuilder. (Line 31)
+Error: Error in "book.ledg: Error committing TransactionBuilder. (Line 31)
 2024-01-31 assert Asset.Checking 2500 USD
 Caused by:
   Error: Balance assertion for "Asset.Checking" failed: expected 2500 USD, but the balance is 2495.64 USD (difference -4.36 USD).

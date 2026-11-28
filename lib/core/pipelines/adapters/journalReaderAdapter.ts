@@ -49,7 +49,7 @@ export class JournalReaderAdapter {
             source instanceof InputStreamSourceDescriptor ? source.filePath : '<unknown source>',
             source.sourceText ?? '<null>',
             source instanceof InputStreamSourceDescriptor ? source.lineStart : -1,
-            "Error commiting TransactionBuilder.", result.cause as Error
+            "Error committing TransactionBuilder.", result.cause as Error
           );
           this.onError(error);
           return;

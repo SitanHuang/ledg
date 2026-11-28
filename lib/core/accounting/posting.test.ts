@@ -105,7 +105,7 @@ describe('PostingBuilder', () => {
       );
     const result = builder.build();
     expect(result).toBeInstanceOf(Error);
-    expect((result as Error).message).toBe("Attemping to build a Posting with empty transactionId.");
+    expect((result as Error).message).toBe("Attempting to build a Posting with empty transactionId.");
   });
 
   it('should fail to build when account is missing', () => {
@@ -124,7 +124,7 @@ describe('PostingBuilder', () => {
       );
     const result = builder.build();
     expect(result).toBeInstanceOf(Error);
-    expect((result as Error).message).toBe("Attemping to build a Posting with empty account identifier.");
+    expect((result as Error).message).toBe("Attempting to build a Posting with empty account identifier.");
   });
 
   it('should fail to build when amount is missing', () => {
@@ -139,7 +139,7 @@ describe('PostingBuilder', () => {
     // amount not set
     const result = builder.build();
     expect(result).toBeInstanceOf(Error);
-    expect((result as Error).message).toBe("Attemping to build a Posting with empty Amount");
+    expect((result as Error).message).toBe("Attempting to build a Posting with empty Amount");
   });
 
   it('assignAccount should return AccountAssignmentError when assignment fails', () => {

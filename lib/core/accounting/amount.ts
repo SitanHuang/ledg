@@ -370,7 +370,7 @@ export class Amount {
 
   /**
    * Returns the precise, fractional value and the currency id for each
-   * currency, sorted alphebetically by curreny id.
+   * currency, sorted alphabetically by currency id.
    */
   public toFractionString(): string {
     const parts: string[] = [];

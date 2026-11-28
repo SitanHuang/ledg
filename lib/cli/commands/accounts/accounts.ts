@@ -61,6 +61,7 @@ export class AccountsCommand extends ReportCommand {
     this.removeOption(this.weeklyOption);
     this.removeOption(this.monthlyOption);
     this.removeOption(this.yearlyOption);
+    this.removeOption(this.quarterlyOption);
     this.removeOption(this.quaterlyOption);
     this.removeOption(this.cumulativeOption);
 

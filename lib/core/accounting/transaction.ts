@@ -146,7 +146,7 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
       if (this.postingBuilders.length)
         return new Error("Balance assertion directives cannot have postings.");
       if (!this.balanceAssertion.expected)
-        return new Error("Attemping to build a balance assertion with an unevaluated amount.");
+        return new Error("Attempting to build a balance assertion with an unevaluated amount.");
     }
 
     if (!this.transactionValidationService)

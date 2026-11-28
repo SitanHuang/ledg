@@ -25,7 +25,7 @@ export class QueryEngine {
     const testModQuery = (modQuery: ModifierQuery, target: unknown): boolean =>
       modQuery === false
         ? target === undefined
-        : modQuery.exec(target?.toString() ?? '') !== null; // `g` / `y` flags cause hysterisis of `test()`, must use `exec`
+        : modQuery.exec(target?.toString() ?? '') !== null; // `g` / `y` flags cause hysteresis of `test()`, must use `exec`
 
     const query: Query = {
       acceptLedgObject: (ledgObject: LedgObject): boolean => {

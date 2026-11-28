@@ -98,7 +98,7 @@ exclusive, so `-f 2024-01 -t 2024-02` is January.
 
 | option | period |
 |---|---|
-| `--daily`, `--weekly`, `--monthly`, `--quaterly`, `--yearly` | a fixed interval |
+| `--daily`, `--weekly`, `--monthly`, `--quarterly`, `--yearly` | a fixed interval |
 | `--pd <n>`, `--pm <n>`, `--py <n>` | `n` days, months or years (combinable) |
 | `--single-period` | the whole range |
 | `--cml`, `--cumulative` | each period includes all earlier ones |

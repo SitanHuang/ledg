@@ -151,16 +151,16 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
       return new Error("AccountManager is null.");
 
     if (this.transactionID == null) {
-      return new Error("Attemping to build a Posting with empty transactionId.");
+      return new Error("Attempting to build a Posting with empty transactionId.");
     }
     if (this.accountIdentifier == null) {
-      return new Error("Attemping to build a Posting with empty account identifier.");
+      return new Error("Attempting to build a Posting with empty account identifier.");
     }
     if (this.amount == null) {
-      return new Error("Attemping to build a Posting with empty Amount");
+      return new Error("Attempting to build a Posting with empty Amount");
     }
     if (this.balanceAssertionString !== undefined && this.balanceAssertion === undefined) {
-      return new Error("Attemping to build a Posting with an unevaluated balance assertion.");
+      return new Error("Attempting to build a Posting with an unevaluated balance assertion.");
     }
 
     const result = this.accountManager.requestAccountAssignment(this.accountIdentifier, this);

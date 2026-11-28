@@ -249,7 +249,7 @@ export class InputStreamJournalReader extends JournalReader {
 
     const result = this.onData(this.currentTxn);
     if (!isOk(result)) {
-      return this.haltWithError(this.raiseError(finalText, "Error commiting TransactionBuilder.", result)); // re-throw error
+      return this.haltWithError(this.raiseError(finalText, "Error committing TransactionBuilder.", result)); // re-throw error
     }
 
     this.currentTxn = null;
