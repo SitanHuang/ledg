@@ -1,5 +1,6 @@
 import { DEBUG } from "../../context.ts";
-import { MultiperiodTreeAggregator, QueryEngine } from "../../../core/reports/namespace.ts";
+import { Journal } from "../../../core/data/journal.ts";
+import { MultiperiodTreeAggregator, QueryEngine, ReportPolicy } from "../../../core/reports/namespace.ts";
 import { hasResult, isOk, Maybe, Ok } from "../../../core/types.ts";
 import { MultiperiodTreeRenderer } from "../../../render/multiperiodTree.ts";
 import { Table } from "../../../render/table.ts";
@@ -25,6 +26,18 @@ export class AccountsCommand extends ReportCommand {
     description: "Display values as percentages of each subreport's total.",
   });
   protected percOptionValue = false;
+
+  protected readonly namesOption = new Option({
+    name: "names",
+    type: "boolean",
+    defaultValue: false,
+    description: "List account identifiers only, one per line.",
+    longDescription: [
+      "Prints every known account identifier matched by --account, sorted and",
+      "uncolored. Intended for editor and shell completion.",
+    ].join("\n"),
+  });
+  protected namesOptionValue = false;
 
   constructor() {
     super("accounts", "Show account balances.")
@@ -53,6 +66,7 @@ export class AccountsCommand extends ReportCommand {
 
     this.setOption(this.sumOption);
     this.setOption(this.percOption);
+    this.setOption(this.namesOption);
   }
 
   protected override consumeOption(option: Option, value: OptionValue): Maybe<ArgParseError> {
@@ -64,6 +78,7 @@ export class AccountsCommand extends ReportCommand {
     });
 
     this.percOptionValue = this.percOption.extractValue(option, value) ?? this.percOptionValue;
+    this.namesOptionValue = this.namesOption.extractValue(option, value) ?? this.namesOptionValue;
 
     return Ok;
   }
@@ -88,6 +103,11 @@ export class AccountsCommand extends ReportCommand {
     }
 
     const { journal } = context;
+
+    if (this.namesOptionValue) {
+      this.printAccountNames(journal, policy);
+      return Ok;
+    }
 
     const rootItem = new MultiperiodTreeAggregator(
       journal,
@@ -121,5 +141,20 @@ export class AccountsCommand extends ReportCommand {
     context.printlnRenderable(table);
 
     return Ok;
+  }
+
+  /**
+   * Prints every known account identifier matched by the query, one per line.
+   * The output is stable and uncolored so that editors and shells can consume
+   * it directly.
+   */
+  protected printAccountNames(journal: Journal, policy: ReportPolicy): void {
+    QueryEngine
+      .create(policy)
+      .compile()
+      .queryAccounts(journal)
+      .map(account => account.identifier)
+      .sort()
+      .forEach(identifier => console.log(identifier));
   }
 }

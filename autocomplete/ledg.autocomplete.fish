@@ -47,6 +47,7 @@ complete -c ledg -n '__fish_seen_subcommand_from accounts' -l sort -s 's' -r -d 
 complete -c ledg -n '__fish_seen_subcommand_from accounts' -l invert -d 'Flip the sign of all amounts.'
 complete -c ledg -n '__fish_seen_subcommand_from accounts' -l inv -d 'Flip the sign of all amounts.'
 complete -c ledg -n '__fish_seen_subcommand_from accounts' -l sum -d 'Prints out a line of total sum at the end.'
+complete -c ledg -n '__fish_seen_subcommand_from accounts' -l names -d 'List account identifiers only, one per line.'
 complete -c ledg -n '__fish_use_subcommand' -f -a add -d 'Append a transaction to file. Wrap account glob in brackets ("[...]") for virtual postings.'
 complete -c ledg -n '__fish_seen_subcommand_from add' -l help -s 'h' -d 'Show this help message.'
 complete -c ledg -n '__fish_seen_subcommand_from add' -l debug
@@ -586,6 +587,7 @@ complete -c ledg -n '__fish_seen_subcommand_from acc' -l sort -s 's' -r -d 'Sort
 complete -c ledg -n '__fish_seen_subcommand_from acc' -l invert -d 'Flip the sign of all amounts.'
 complete -c ledg -n '__fish_seen_subcommand_from acc' -l inv -d 'Flip the sign of all amounts.'
 complete -c ledg -n '__fish_seen_subcommand_from acc' -l sum -d 'Prints out a line of total sum at the end.'
+complete -c ledg -n '__fish_seen_subcommand_from acc' -l names -d 'List account identifiers only, one per line.'
 complete -c ledg -n '__fish_use_subcommand' -f -a inf -d 'Pretty prints transactions.'
 complete -c ledg -n '__fish_seen_subcommand_from inf' -l help -s 'h' -d 'Show this help message.'
 complete -c ledg -n '__fish_seen_subcommand_from inf' -l debug
