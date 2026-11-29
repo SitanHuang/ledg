@@ -118,8 +118,9 @@ amounts are written in brackets, and plain numbers are scalars:
   or a scalar to a number of decimal places (0 when left out).
 
 Adding a scalar to an amount is an error: write `[1.13 USD] + [1 USD]`, not
-`1.13 + [1 USD]`. An expression that ends up as a scalar is an amount in the
-default currency.
+`1.13 + [1 USD]`. An expression of scalars alone, such as `12 * 3.5`, is
+evaluated as usual and needs no brackets. An expression that ends up as a
+scalar is an amount in the default currency.
 
 Numbers are exact: `[100 USD] / 3` is exactly one third of 100 USD, and three
 such postings add up to exactly `100 USD`. Hover over an expression in your
