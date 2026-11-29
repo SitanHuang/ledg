@@ -266,9 +266,9 @@ export abstract class ReportCommand extends QueryCommand {
         const result = parseSmartDate(strat);
 
         if (!hasResult(result)) {
-          const error = new ArgParseError(`Option "--${option.name}" expects a valid smart date, "eop", or "txnDate".`);
+          error = new ArgParseError(`Option "--${option.name}" expects a valid smart date, "eop", or "txnDate".`);
           error.cause = result;
-          return error;
+          return;
         }
 
         this.reportPolicy.withValuationStrategy(result);

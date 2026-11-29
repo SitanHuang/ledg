@@ -25,6 +25,7 @@ describe('BudgetQueryCommand', () => {
   it.each([
     ['-c USD', /Unknown option|-c/],
     ['exp.food', /Unexpected "exp.food"/],
+    ['--vs bogusxyz', /expects a valid smart date, "eop", or "txnDate"/],
   ])('rejects %j', (text, message) => {
     const result = BudgetQueryCommand.apply(new ReportPolicy(), text);
     expect(result).toBeInstanceOf(Error);
