@@ -17,22 +17,22 @@ warm-up.
 
 | Command | Mean [s] | Min [s] | Max [s] | Relative |
 |:---|---:|---:|---:|---:|
-| `/home/git/bin/ledg2 is --file /home/git/journal50.ledg2 -f 2021 -t 2030 --yearly --tree --hz --currency='$' --vs=txnDate --sp --sort desc` | 4.549 ± 0.132 | 4.400 | 4.721 | 1.27 ± 0.07 |
-| `hledger -f /home/git/journal50.dat is -X '$' --begin 2021 --end 2030 --yearly --tree --sort-amount -B` | 14.844 ± 0.591 | 14.271 | 15.841 | 4.13 ± 0.27 |
-| `/home/git/bin/ledg inc -F/home/git/ledgBenchTest/book --no-config --do-not-write-books --do-not-write-config f:2021 t:2030 --yearly --hz --currency='$' --valuation-eop=false --valuation-date=false --tree --sp --sort -Wall` | 3.591 ± 0.183 | 3.396 | 3.894 | 1.00 |
+| `/home/git/bin/ledg2 is --file /home/git/journal50.ledg2 -f 2021 -t 2030 --yearly --tree --hz --currency='$' --vs=txnDate --sp --sort desc` | 3.488 ± 0.312 | 3.147 | 3.980 | 1.06 ± 0.12 |
+| `hledger -f /home/git/journal50.dat is -X '$' --begin 2021 --end 2030 --yearly --tree --sort-amount -B` | 14.151 ± 0.472 | 13.538 | 14.859 | 4.29 ± 0.33 |
+| `/home/git/bin/ledg inc -F/home/git/ledgBenchTest/book --no-config --do-not-write-books --do-not-write-config f:2021 t:2030 --yearly --hz --currency='$' --valuation-eop=false --valuation-date=false --tree --sp --sort -Wall` | 3.299 ± 0.232 | 3.008 | 3.657 | 1.00 |
 
-`ledg` v2.3.1 takes 1.27 times as long as v1.0, where v2.0 took 1.54 times as
+`ledg` v2.3.2 takes 1.06 times as long as v1.0, where v2.0 took 1.54 times as
 long in May 2025. `hledger` takes about four times as long as v1.0.
 
 ### Balance sheet with account filter
 
 | Command | Mean [s] | Min [s] | Max [s] | Relative |
 |:---|---:|---:|---:|---:|
-| `/home/git/bin/ledg2 bs --file /home/git/journal50.ledg2 -f 2021 -t 2030 --yearly --tree --hz --currency='$' --vs=txnDate --sp --sort desc -a '\\v.+checking'` | 4.562 ± 0.175 | 4.322 | 4.709 | 1.33 ± 0.07 |
-| `hledger -f /home/git/journal50.dat bs -X '$' --begin 2021 --end 2030 --yearly --tree --sort-amount -B .+checking` | 14.143 ± 0.903 | 12.951 | 15.485 | 4.12 ± 0.31 |
-| `/home/git/bin/ledg balancesheet -F/home/git/ledgBenchTest/book --no-config --do-not-write-books --do-not-write-config '\\v.+checking' f:2021 t:2030 --yearly --hz --currency='$' --valuation-eop=false --valuation-date=false --tree --sp --sort -Wall` | 3.433 ± 0.142 | 3.227 | 3.590 | 1.00 |
+| `/home/git/bin/ledg2 bs --file /home/git/journal50.ledg2 -f 2021 -t 2030 --yearly --tree --hz --currency='$' --vs=txnDate --sp --sort desc -a '\\v.+checking'` | 3.360 ± 0.168 | 3.170 | 3.557 | 1.10 ± 0.08 |
+| `hledger -f /home/git/journal50.dat bs -X '$' --begin 2021 --end 2030 --yearly --tree --sort-amount -B .+checking` | 12.555 ± 0.661 | 11.608 | 13.193 | 4.12 ± 0.30 |
+| `/home/git/bin/ledg balancesheet -F/home/git/ledgBenchTest/book --no-config --do-not-write-books --do-not-write-config '\\v.+checking' f:2021 t:2030 --yearly --hz --currency='$' --valuation-eop=false --valuation-date=false --tree --sp --sort -Wall` | 3.048 ± 0.154 | 2.867 | 3.277 | 1.00 |
 
-`ledg` v2.3.1 takes 1.33 times as long as v1.0, where v2.0 took 1.35 times as
+`ledg` v2.3.2 takes 1.10 times as long as v1.0, where v2.0 took 1.35 times as
 long in May 2025.
 
 ## May 2025: ledg v2.0 in development
