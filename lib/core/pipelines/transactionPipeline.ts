@@ -96,7 +96,9 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
     }
 
     if (builder.accountOpened) {
-      this.accountManager.openAccount(builder.accountOpened, builder.date, builder.insertionOrder);
+      if (isNone(this.accountManager.openAccount(builder.accountOpened, builder.date, builder.insertionOrder))) {
+        return new Error(`Account "${builder.accountOpened}" is already open, or is opened or closed at the same time.`);
+      }
       return Ok;
     }
 
@@ -273,13 +275,14 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
 
       cur2Id = currencyMatch[0];
 
-      const rest = rateExpr.slice(cur2Id.length).trim();
+      let rest = rateExpr.slice(cur2Id.length).trim();
       if (!rest) {
         return new AmountParseError(`Missing quantity after currency in "${rateExpr}"`, rateExpr);
       }
 
-      if (cur2Id.endsWith("+")) {
-        // a "+" sign at the end of <currency> should stick with the quantity
+      if (cur2Id.endsWith("+") || cur2Id.endsWith("-")) {
+        // a sign at the end of <currency> belongs to the quantity, as in "$-5"
+        if (cur2Id.endsWith("-")) rest = "-" + rest;
         cur2Id = cur2Id.substring(0, cur2Id.length - 1);
       }
 
