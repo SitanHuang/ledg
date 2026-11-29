@@ -33,11 +33,9 @@ And provides features:
     - JSON linting in config files
     - incorrect whitespace in journal files
   - snippets
-    - in journal files:
-      - press i, o, O and hit space
-      - press 20 and hit space
-    - in price files:
-      - press P and hit space
+    - in journal files, at the start of a line:
+      - press 20 and hit space for today's date
+      - press virt, tags or payee and hit space for a metadata line
 
 ### Comments
 
