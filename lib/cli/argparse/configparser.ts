@@ -14,7 +14,6 @@ export class ConfigParser {
     return this.readLines(
       readFileSync(path, 'utf-8')
       .split(/\r\n|\n|\r/)
-      .filter(Boolean)
     );
   }
 
@@ -53,7 +52,7 @@ export class ConfigParser {
     let currentGroup = this.getOrCreateGroupMap(currentGroupKey);
 
     for (let i = 0;i < lines.length;i++) {
-      const line = lines[i].replace(/(?:#|\/\/|;)[^"']*$/g, '').trim();
+      const line = stripComment(lines[i]).trim();
 
       if (!line) {
         continue;
@@ -96,4 +95,25 @@ export class ConfigParser {
     }
     return raw;
   }
+}
+
+/**
+ * A line without its comment: "#", ";" or "//" at the start of the line or
+ * after whitespace, outside quotes. A ";" inside a value, as in
+ * "amount-format = minFractionDigits=0; USD: displayPrecision=0", is kept.
+ */
+function stripComment(line: string): string {
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = undefined;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if ((c === "#" || c === ";" || line.startsWith("//", i)) && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.substring(0, i);
+    }
+  }
+  return line;
 }
