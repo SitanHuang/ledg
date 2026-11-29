@@ -1,6 +1,7 @@
 import { Account } from "../accounting/account.ts";
 import { Amount } from "../accounting/amount.ts";
 import { SourceDescriptor } from "../data/sourceDescriptor.ts";
+import { SourceableError } from "../errors.ts";
 import { Journal } from "../data/journal.ts";
 import { splitOutside } from "../parsing/budget/budgetLexer.ts";
 import { InputStreamJournalReaderParseError, InputStreamSourceDescriptor } from "../parsing/journal/inputStreamJournalReader.ts";
@@ -100,6 +101,8 @@ export class BudgetResolver {
 
     // Trackers and account budgets
     const trackers: Tracker[] = [];
+    /** Starts of targets that refer to other trackers, parsed once their currency is known. */
+    const pendingStarts = new Map<Tracker, string>();
     const accounts = new Map<Account, { amount: Amount, currency: Currency, sources: SourceDescriptor[] }>();
 
     for (const entry of definition.entries) {
@@ -107,8 +110,10 @@ export class BudgetResolver {
 
       const tracker = TRACKER_KEY.exec(entry.key);
       if (tracker) {
-        const result = this.tracker(tracker[1].toLowerCase() as TrackerKind, tracker[2], entry.value, entry.source, currency);
-        if (result instanceof BudgetResolutionError) return result;
+        const parsed = this.tracker(tracker[1].toLowerCase() as TrackerKind, tracker[2], entry.value, entry.source, currency);
+        if (parsed instanceof BudgetResolutionError) return parsed;
+        const { startText, ...result } = parsed;
+        if (startText !== undefined) pendingStarts.set(result, startText);
 
         if (trackers.some(t => t.name === result.name)) {
           return new BudgetResolutionError(`Tracker "${result.name}" is defined twice.`, entry.source);
@@ -126,7 +131,7 @@ export class BudgetResolver {
         );
       }
 
-      const amount = this.amount(entry.value, entry.source, currency);
+      const amount = this.amount(unquote(entry.value), entry.source, currency);
       if (amount instanceof BudgetResolutionError) return amount;
 
       const existing = accounts.get(account);
@@ -144,10 +149,18 @@ export class BudgetResolver {
       }
     }
 
-    // Targets that refer to other trackers take the currency of what they evaluate to
-    for (let i = 0; i < trackers.length; i++) {
-      const tracker = trackers[i];
-      if (!tracker.targetExpression) continue;
+    // Targets that refer to other trackers take the currency of what they
+    // evaluate to, which may depend on trackers further down
+    const resolved = new Map<Tracker, Currency>();
+    const visiting = new Set<Tracker>();
+    const currencyOf = (tracker: Tracker): Currency | BudgetResolutionError => {
+      if (!tracker.targetExpression) return tracker.currency;
+      const known = resolved.get(tracker);
+      if (known) return known;
+      if (visiting.has(tracker)) {
+        return new BudgetResolutionError(`The target of "${tracker.name}" refers back to itself.`, tracker.source);
+      }
+      visiting.add(tracker);
 
       let text = tracker.targetExpression;
       for (const [reference, name] of tracker.targetExpression.matchAll(TRACKER_REFERENCE)) {
@@ -158,15 +171,38 @@ export class BudgetResolver {
             tracker.source,
           );
         }
-        text = text.replace(reference, `[1 ${referred.currency.id}]`);
+        const referredCurrency = currencyOf(referred);
+        if (referredCurrency instanceof BudgetResolutionError) return referredCurrency;
+        text = text.replace(reference, `[1 ${referredCurrency.id}]`);
       }
 
       const target = this.amount(text, tracker.source, currency);
       if (target instanceof BudgetResolutionError) return target;
-      if (!tracker.start.isStrictlyZero() && valueCurrency(tracker.start) !== target.currency) {
-        return new BudgetResolutionError(`The start and target of "${tracker.name}" are in different currencies.`, tracker.source);
+
+      visiting.delete(tracker);
+      resolved.set(tracker, target.currency);
+      return target.currency;
+    };
+
+    for (let i = 0; i < trackers.length; i++) {
+      const tracker = trackers[i];
+      if (!tracker.targetExpression) continue;
+
+      const targetCurrency = currencyOf(tracker);
+      if (targetCurrency instanceof BudgetResolutionError) return targetCurrency;
+
+      // A bare START is in the target's currency, now known
+      let start = tracker.start;
+      const startText = pendingStarts.get(tracker);
+      if (startText !== undefined) {
+        const parsed = this.amount(startText, tracker.source, targetCurrency);
+        if (parsed instanceof BudgetResolutionError) return parsed;
+        if (parsed.currency !== targetCurrency) {
+          return new BudgetResolutionError(`The start and target of "${tracker.name}" are in different currencies.`, tracker.source);
+        }
+        start = parsed.amount;
       }
-      trackers[i] = { ...tracker, currency: target.currency };
+      trackers[i] = { ...tracker, start, currency: targetCurrency };
     }
 
     const accountBudgets: AccountBudget[] = [...accounts].map(([account, budget]) => ({ account, ...budget }));
@@ -210,7 +246,7 @@ export class BudgetResolver {
     value: string,
     source: SourceDescriptor,
     defaultCurrency: Currency | undefined,
-  ): Tracker | BudgetResolutionError {
+  ): (Tracker & { startText?: string }) | BudgetResolutionError {
     // track NAME = OPTIONS, with no target
     if (kind === "track") {
       if (!defaultCurrency) {
@@ -238,9 +274,9 @@ export class BudgetResolver {
     }
 
     // START..TARGET
-    const dots = splitOutside(range, "..", false);
-    const startText = dots ? range.substring(0, dots[0]).trim() : undefined;
-    const targetText = dots ? range.substring(dots[1]).trim() : range;
+    const dots = splitOutside(unquote(range), "..", false);
+    const startText = dots ? unquote(unquote(range).substring(0, dots[0]).trim()) : undefined;
+    const targetText = dots ? unquote(unquote(range).substring(dots[1]).trim()) : unquote(range);
 
     // A target that refers to other trackers is checked once they are all known
     const refers = /\{[^{}]+\}/.test(targetText);
@@ -250,10 +286,10 @@ export class BudgetResolver {
     if (target instanceof BudgetResolutionError) return target;
 
     let start = Amount.ZERO;
-    if (startText !== undefined) {
-      const parsed = this.amount(startText, source, refers ? defaultCurrency : target.currency);
+    if (startText !== undefined && !refers) {
+      const parsed = this.amount(startText, source, target.currency);
       if (parsed instanceof BudgetResolutionError) return parsed;
-      if (!refers && parsed.currency !== target.currency) {
+      if (parsed.currency !== target.currency) {
         return new BudgetResolutionError(
           `The start and target of "${name}" are in different currencies.`,
           source,
@@ -268,6 +304,7 @@ export class BudgetResolver {
       start,
       target: target.amount,
       targetExpression: refers ? targetText : undefined,
+      startText: refers ? startText : undefined,
       currency: target.currency,
       options: optionsText ? { text: optionsText, source } : undefined,
       source,
@@ -284,7 +321,7 @@ export class BudgetResolver {
     const provider = new BudgetCurrencyProvider(this.journal.currencyProvider);
     const value = this.journal.valueExpressionParser.evaluateValueExpression(text, provider);
     if (value instanceof Error) {
-      return new BudgetResolutionError(value.message, source);
+      return new BudgetResolutionError(plainMessage(value), source);
     }
 
     const entries = value.getEntries();
@@ -336,8 +373,12 @@ class BudgetCurrencyProvider extends CurrencyProvider {
   }
 }
 
-function valueCurrency(amount: Amount): Currency | undefined {
-  return amount.getEntries()[0]?.currency;
+/**
+ * The message of an error without the line and source text that
+ * SourceableError adds, for errors that are reported at a budget line.
+ */
+export function plainMessage(error: Error): string {
+  return error instanceof SourceableError ? error.message.split("\n")[0].replace(/ \(Line [^)]*\)$/, "") : error.message;
 }
 
 function parsePeriod(text: string): ReportPeriodInterval | undefined {

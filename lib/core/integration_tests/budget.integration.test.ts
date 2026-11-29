@@ -633,6 +633,37 @@ describe.sequential('Integration: budget sums and relative targets', () => {
       expect((result as Error).message).toMatch(message);
     });
 
+    it('resolves the currency of targets that refer to trackers further down', async () => {
+      const journal = await load([
+        '[Chain]', 'period = monthly', 'from = 2026-01-01', 'currency = USD',
+        'limit Double = {Travel} * 2 | -a exp.fun',
+        'goal Ranged = 50..{Euro} | -a exp.fun',
+        'limit Travel = {Euro} | -a exp.fun',
+        'goal Euro = [300 EUR] | -a exp.fun',
+      ].join('\n')) as Journal;
+      const [double, ranged, travel] = journal.budgetStore.get('Chain')!.trackers;
+      expect([double.currency.id, ranged.currency.id, travel.currency.id]).toEqual(['EUR', 'EUR', 'EUR']);
+      // a bare START is in the target's currency
+      expect(ranged.start.toFractionString()).toBe('50 / 1 EUR');
+    });
+
+    it('rejects a target that refers back to itself', async () => {
+      const result = await load(['[B]', 'period = monthly', 'from = 2026-01-01', 'currency = USD',
+        'limit A = {B} | -a exp.fun', 'limit B = {A} | -a exp.fun'].join('\n'));
+      expect((result as Error).message).toBe('The target of "A" refers back to itself.');
+    });
+
+    it('reads quoted amounts, and reports bad amounts without a stray line', async () => {
+      const journal = await load(['[Q]', 'period = monthly', 'from = 2026-01-01', 'currency = USD',
+        'Expense.Fun = "250"', "limit Fun = '80' | -a exp.fun"].join('\n')) as Journal;
+      const quoted = journal.budgetStore.get('Q')!;
+      expect(quoted.accounts[0].amount.toFractionString()).toBe('250 / 1 USD');
+      expect(quoted.trackers[0].target.toFractionString()).toBe('80 / 1 USD');
+
+      const bad = await load(['[B]', 'period = monthly', 'from = 2026-01-01', 'currency = USD', 'Expense.Fun = 5 USD USD'].join('\n'));
+      expect((bad as Error).message).not.toMatch(/Line undefined|\n/);
+    });
+
     it('needs a budget currency for sums', async () => {
       const result = await load('[B]\nperiod = monthly\nfrom = 2026-01-01\ntrack Income = -a inc.*');
       expect((result as Error).message).toBe('"track Income" sums in the budget\'s currency; set "currency" for the budget.');

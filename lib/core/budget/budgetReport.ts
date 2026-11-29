@@ -11,7 +11,7 @@ import { toUTCDateString } from "../utils/dateUtils.ts";
 import { Currency } from "../valuation/currency.ts";
 import { ValuationPolicy } from "../valuation/policy.ts";
 import { Budget, BudgetWindow, TrackerKind } from "./budget.ts";
-import { BudgetResolutionError, TRACKER_REFERENCE } from "./budgetResolver.ts";
+import { BudgetResolutionError, plainMessage, TRACKER_REFERENCE } from "./budgetResolver.ts";
 
 export type BudgetStatus = "good" | "warn" | "bad" | "neutral";
 export type PaceUnit = "day" | "week" | "month";
@@ -160,7 +160,7 @@ function evaluateTarget(
 
   const value = journal.valueExpressionParser.evaluateValueExpression(text, journal.currencyProvider);
   if (value instanceof Error) {
-    return new BudgetResolutionError(`The target of "${tracker.name}" is invalid: ${value.message}`, tracker.source);
+    return new BudgetResolutionError(`The target of "${tracker.name}" is invalid: ${plainMessage(value)}`, tracker.source);
   }
   return value;
 }
