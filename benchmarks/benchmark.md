@@ -1,12 +1,48 @@
-
 # Nominal use case benchmark
+
+Due to the faster load times of `hledger`'s compiled binary, all tests were
+conducted using approximately 53,000 transactions to gauge how `hledger`, `ledg`
+v1.0 and `ledg` v2 scale with increasing journal size. This is equivalent to
+around 100 years of financial data for an individual user.
+
+## Set-up
+
+The journals are the same as in the May 2025 benchmark, described in the last
+section. Hyperfine is used to benchmark each command, with five runs after one
+warm-up.
+
+## Results
+
+### Income statement
+
+| Command | Mean [s] | Min [s] | Max [s] | Relative |
+|:---|---:|---:|---:|---:|
+| `/home/git/bin/ledg2 is --file /home/git/journal50.ledg2 -f 2021 -t 2030 --yearly --tree --hz --currency='$' --vs=txnDate --sp --sort desc` | 4.549 ± 0.132 | 4.400 | 4.721 | 1.27 ± 0.07 |
+| `hledger -f /home/git/journal50.dat is -X '$' --begin 2021 --end 2030 --yearly --tree --sort-amount -B` | 14.844 ± 0.591 | 14.271 | 15.841 | 4.13 ± 0.27 |
+| `/home/git/bin/ledg inc -F/home/git/ledgBenchTest/book --no-config --do-not-write-books --do-not-write-config f:2021 t:2030 --yearly --hz --currency='$' --valuation-eop=false --valuation-date=false --tree --sp --sort -Wall` | 3.591 ± 0.183 | 3.396 | 3.894 | 1.00 |
+
+`ledg` v2.3.1 takes 1.27 times as long as v1.0, where v2.0 took 1.54 times as
+long in May 2025. `hledger` takes about four times as long as v1.0.
+
+### Balance sheet with account filter
+
+| Command | Mean [s] | Min [s] | Max [s] | Relative |
+|:---|---:|---:|---:|---:|
+| `/home/git/bin/ledg2 bs --file /home/git/journal50.ledg2 -f 2021 -t 2030 --yearly --tree --hz --currency='$' --vs=txnDate --sp --sort desc -a '\\v.+checking'` | 4.562 ± 0.175 | 4.322 | 4.709 | 1.33 ± 0.07 |
+| `hledger -f /home/git/journal50.dat bs -X '$' --begin 2021 --end 2030 --yearly --tree --sort-amount -B .+checking` | 14.143 ± 0.903 | 12.951 | 15.485 | 4.12 ± 0.31 |
+| `/home/git/bin/ledg balancesheet -F/home/git/ledgBenchTest/book --no-config --do-not-write-books --do-not-write-config '\\v.+checking' f:2021 t:2030 --yearly --hz --currency='$' --valuation-eop=false --valuation-date=false --tree --sp --sort -Wall` | 3.433 ± 0.142 | 3.227 | 3.590 | 1.00 |
+
+`ledg` v2.3.1 takes 1.33 times as long as v1.0, where v2.0 took 1.35 times as
+long in May 2025.
+
+## May 2025: ledg v2.0 in development
 
 Due to the faster load times of `hledger`'s compiled binary, all tests were
 conducted using approximately 53,000 transactions to gauge how `hledger`, `ledg`
 v1.0 and `ledg` v2.0 scale with increasing journal size. This is equivalent to
 around 100 years of financial data for an individual user.
 
-## Set-up
+### Set-up
 
 The entirety of my own personal accounting books, with a few currencies and
 conversion rates, are copied over 50 times.
@@ -80,9 +116,9 @@ hledger -f /home/git/journal50.dat stat
 # Run time (throughput)    : 10.28s (5149 txns/s)
 ```
 
-## Results
+### Results
 
-### Income statement
+#### Income statement
 
 | Command | Mean [s] | Min [s] | Max [s] | Relative |
 |:---|---:|---:|---:|---:|
@@ -98,7 +134,7 @@ internal arithmetics component, this same 1.5 number comes up; all the
 validation and parsing overheads of the newer, more complex software do not
 appear to figure on this benchmark.
 
-### Balance sheet with account filter
+#### Balance sheet with account filter
 
 | Command | Mean [s] | Min [s] | Max [s] | Relative |
 |:---|---:|---:|---:|---:|
