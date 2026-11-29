@@ -12,6 +12,15 @@ ORDER.forEach((c, i) => {
 
 const isPrintableAscii = (code: number) => code >= 32 && code <= 126;
 
+// Whether the locale, as Node's ICU picks it from the environment, orders
+// ASCII as the root collation does. Other locales, such as Czech, use
+// localeCompare.
+const ROOT_ORDER = /^(?:C|POSIX|en)(?:[_.@-]|$)/i.test(
+  // An empty variable counts as unset
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || "C",
+);
+
 function restIsAscii(text: string, from: number): boolean {
   for (let i = from; i < text.length; i++) {
     if (!isPrintableAscii(text.charCodeAt(i))) return false;
@@ -25,6 +34,7 @@ function restIsAscii(text: string, from: number): boolean {
  * localeCompare, which is faster once ICU is loaded.
  */
 export function compareText(a: string, b: string): number {
+  if (!ROOT_ORDER) return a.localeCompare(b);
   const length = Math.min(a.length, b.length);
   // Case decides only when the strings are otherwise equal, and lowercase
   // sorts first
