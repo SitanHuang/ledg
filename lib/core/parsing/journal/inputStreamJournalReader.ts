@@ -12,6 +12,7 @@ import { SourceableError } from "../../errors.ts";
 import { hasResult, isOk, Maybe, Ok, timestamp } from "../../types.ts";
 import { JournalReader } from "./journalReader.ts";
 import { parseAssertDirectiveBody, parsePostingLine } from "./postingLine.ts";
+import { BudgetFileReader, isBudgetFile } from "../budget/budgetFileReader.ts";
 
 export class InputStreamSourceDescriptor implements SourceDescriptor {
 
@@ -633,11 +634,16 @@ export class InputStreamJournalReader extends JournalReader {
 
       // start next child
       const nextPath = paths.shift()!;
-      const child = new InputStreamJournalReader({
+      const options = {
         filePath: nextPath,
         sourceModifiable: this.sourceModifiable,
         streamProvider: this.streamProvider,
-      }).forkFrom(this);
+      };
+      // Budget files have their own syntax and reader
+      const child = (isBudgetFile(nextPath) ?
+        new BudgetFileReader(options) :
+        new InputStreamJournalReader(options)
+      ).forkFrom(this);
 
       child.setOnEnd(processNext);
       child.setOnError((error) => {
@@ -661,6 +667,7 @@ export class InputStreamJournalReader extends JournalReader {
     // we will stop committing immediately
     this.onData = () => Ok;
     this.onPricing = () => Ok;
+    this.onBudget = () => Ok;
 
     this.rl.close();
     this.upstream.destroy();

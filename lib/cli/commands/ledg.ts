@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { AmountFormatOptions } from "../../core/accounting/amount.ts";
 import { InputStreamJournalReader } from "../../core/parsing/journal/inputStreamJournalReader.ts";
 import { isValidCurrencyCode, ValueExpressionParser } from "../../core/parsing/valueExpressionParser.ts";
+import { BudgetProcessor } from "../../core/budget/budgetProcessor.ts";
 import { JournalReaderAdapter } from "../../core/pipelines/adapters/journalReaderAdapter.ts";
 import { DefaultTransactionPipeline } from "../../core/pipelines/transactionPipeline.ts";
 import { hasResult, isOk, Maybe, Ok, Result } from "../../core/types.ts";
@@ -328,7 +329,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
       sourceModifiable: !fromStdin,
     });
     const transactionPipeline = DefaultTransactionPipeline.fromJournal(journal);
-    const journalReaderAdapter = new JournalReaderAdapter(journalReader, transactionPipeline, transactionPipeline);
+    const journalReaderAdapter = new JournalReaderAdapter(journalReader, transactionPipeline, transactionPipeline, new BudgetProcessor(journal));
     const result = await journalReaderAdapter.promisifyAndBegin();
 
     if (!isOk(result)) {

@@ -1,0 +1,512 @@
+import { Account } from "../accounting/account.ts";
+import { Amount } from "../accounting/amount.ts";
+import { BoundPosting } from "../accounting/posting.ts";
+import { Journal } from "../data/journal.ts";
+import { SourceDescriptor } from "../data/sourceDescriptor.ts";
+import { Rational } from "../math/rational.ts";
+import { QueryEngine } from "../reports/query/queryEngine.ts";
+import { ReportPolicy } from "../reports/reportPolicy.ts";
+import { isNone, timestamp } from "../types.ts";
+import { toUTCDateString } from "../utils/dateUtils.ts";
+import { Currency } from "../valuation/currency.ts";
+import { ValuationPolicy } from "../valuation/policy.ts";
+import { Budget, BudgetWindow, TrackerKind } from "./budget.ts";
+import { BudgetResolutionError, TRACKER_REFERENCE } from "./budgetResolver.ts";
+
+export type BudgetStatus = "good" | "warn" | "bad" | "neutral";
+export type PaceUnit = "day" | "week" | "month";
+
+export interface BudgetRow {
+  readonly kind: TrackerKind;
+  readonly label: string;
+  readonly currency: Currency;
+  readonly start: Rational;
+  readonly target: Rational;
+  readonly used: Rational;
+  /** Progress from start to target; 1 when the target is reached. */
+  readonly ratio: number;
+  readonly remaining: Rational;
+  /** Where the line ends up at the current rate; undefined before or after the window. */
+  readonly projected?: Rational;
+  /** What is left per remaining pace unit; undefined once the window is over. */
+  readonly perUnitLeft?: Rational;
+  readonly status: BudgetStatus;
+  /** Account rows only: depth in the tree, and whether the row has its own budget. */
+  readonly depth: number;
+  readonly account?: Account;
+  readonly budgeted: boolean;
+}
+
+export interface BudgetReport {
+  readonly budget: Budget;
+  readonly window: BudgetWindow;
+  /** Factor the amounts were scaled by for a custom window. */
+  readonly scale: number;
+  /** Elapsed fraction of the window, from 0 to 1. */
+  readonly elapsed: number;
+  readonly paceUnit: PaceUnit;
+  readonly trackers: readonly BudgetRow[];
+  /** Account rows in tree order, parents before children. */
+  readonly accounts: readonly BudgetRow[];
+}
+
+export interface BudgetReportOptions {
+  readonly window: BudgetWindow;
+  readonly scale: number;
+  readonly now: timestamp;
+  /** Query options of the budget and of the command, for account budgets. */
+  readonly accountPolicy: ReportPolicy;
+  /** Query options of the budget, of the tracker and of the command. */
+  readonly trackerPolicy: (index: number) => ReportPolicy | BudgetResolutionError;
+}
+
+const DAY = 86_400_000;
+const ZERO = new Rational(0n);
+
+/** Before this much of the window has passed, projections are too noisy to color by. */
+const MIN_ELAPSED_FOR_PACE = 0.05;
+
+/** How far past the target a projection may go before a limit turns from yellow to red. */
+const LIMIT_TOLERANCE = 1.2;
+/** How short of the target a projection may fall before a goal turns from yellow to red. */
+const GOAL_TOLERANCE = 0.8;
+
+export function computeBudgetReport(
+  journal: Journal,
+  budget: Budget,
+  options: BudgetReportOptions,
+): BudgetReport | BudgetResolutionError {
+  const { window, now } = options;
+  const length = window.to - window.from;
+  const elapsed = Math.min(Math.max((now - window.from) / length, 0), 1);
+  const paceUnit: PaceUnit = length <= 62 * DAY ? "day" : length <= 400 * DAY ? "week" : "month";
+  const unitsLeft = (window.to - Math.max(now, window.from)) / unitLength(paceUnit);
+  const scale = Rational.fromNumber(options.scale);
+
+  const pace = { elapsed, unitsLeft, started: now >= window.from, ended: now >= window.to };
+
+  // Trackers: every sum first, since targets may refer to them
+  const sums: { used: Rational, cumulative: boolean }[] = [];
+  for (let i = 0; i < budget.trackers.length; i++) {
+    const tracker = budget.trackers[i];
+    const policy = options.trackerPolicy(i);
+    if (policy instanceof BudgetResolutionError) return policy;
+
+    const used = sumPostings(journal, policy, window, tracker.currency, tracker.source, () => true);
+    if (used instanceof BudgetResolutionError) return used;
+    sums.push({ used: used.total, cumulative: policy.cumulative });
+  }
+
+  const trackers: BudgetRow[] = [];
+  for (let i = 0; i < budget.trackers.length; i++) {
+    const tracker = budget.trackers[i];
+    const { used, cumulative } = sums[i];
+    const start = valueIn(tracker.start, tracker.currency);
+
+    let target: Rational;
+    if (tracker.targetExpression) {
+      // Sums already cover the reported dates, so these targets are not scaled
+      const evaluated = evaluateTarget(journal, budget, i, sums.map(s => s.used));
+      if (evaluated instanceof BudgetResolutionError) return evaluated;
+      target = valueIn(evaluated, tracker.currency);
+    } else {
+      target = valueIn(tracker.target, tracker.currency);
+      // A balance is not scaled with the window; a flow is
+      if (!cumulative) {
+        target = start.plus(target.minus(start).times(scale));
+      }
+    }
+
+    trackers.push(row(tracker.kind, tracker.name, tracker.currency, start, target, used, pace, 0, true));
+  }
+
+  // Account budgets, as a tree
+  const accounts = accountRows(journal, budget, options, scale, pace);
+  if (accounts instanceof BudgetResolutionError) return accounts;
+
+  return { budget, window, scale: options.scale, elapsed, paceUnit, trackers, accounts };
+}
+
+interface Pace {
+  readonly elapsed: number;
+  readonly unitsLeft: number;
+  readonly started: boolean;
+  readonly ended: boolean;
+}
+
+/** Evaluates a target that refers to other trackers' sums as `{Name}`. */
+function evaluateTarget(
+  journal: Journal,
+  budget: Budget,
+  index: number,
+  sums: readonly Rational[],
+): Amount | BudgetResolutionError {
+  const tracker = budget.trackers[index];
+
+  const text = tracker.targetExpression!.replace(TRACKER_REFERENCE, (_, name: string) => {
+    const referred = budget.trackers.findIndex(t => t.name === name.trim());
+    const { numerator, denominator } = sums[referred];
+    // Exact, as a fraction
+    return `([${numerator} ${budget.trackers[referred].currency.id}] / ${denominator})`;
+  });
+
+  const value = journal.valueExpressionParser.evaluateValueExpression(text, journal.currencyProvider);
+  if (value instanceof Error) {
+    return new BudgetResolutionError(`The target of "${tracker.name}" is invalid: ${value.message}`, tracker.source);
+  }
+  return value;
+}
+
+function row(
+  kind: TrackerKind,
+  label: string,
+  currency: Currency,
+  start: Rational,
+  target: Rational,
+  used: Rational,
+  pace: Pace,
+  depth: number,
+  budgeted: boolean,
+  account?: Account,
+  /** For parents: the total of their children's projections and their own pace. */
+  projectedOverride?: Rational,
+): BudgetRow {
+  // A sum without a target only shows the sum, and where it is heading
+  if (kind === "track") {
+    const projected = pace.started && !pace.ended && pace.elapsed > 0 ?
+      used.div(Rational.fromNumber(pace.elapsed)) :
+      undefined;
+    return {
+      kind, label, currency, start, target, used, ratio: NaN, remaining: ZERO, projected,
+      status: "neutral", depth, account, budgeted,
+    };
+  }
+
+  const span = target.minus(start);
+  const moved = used.minus(start);
+  // With no span, any move past the start is infinitely far, in its direction
+  const ratio = span.isZero() ? (moved.isZero() ? 1 : moved.toNumber() > 0 ? Infinity : -Infinity) : moved.div(span).toNumber();
+  const remaining = target.minus(used);
+
+  let projected: Rational | undefined;
+  let perUnitLeft: Rational | undefined;
+  // A limit used exactly as budgeted is not projected
+  const settledAtTarget = kind === "limit" && remaining.isZero();
+  if (pace.started && !pace.ended && pace.elapsed > 0 && !settledAtTarget) {
+    projected = projectedOverride ?? start.plus(used.minus(start).div(Rational.fromNumber(pace.elapsed)));
+  }
+  if (!pace.ended && pace.unitsLeft > 0) {
+    // With less than one unit left, all that is left is for this unit
+    perUnitLeft = remaining.div(Rational.fromNumber(Math.max(pace.unitsLeft, 1)));
+  }
+
+  const projectedRatio = projected && !span.isZero() ? projected.minus(start).div(span).toNumber() : ratio;
+  const status = statusOf(kind, ratio, projectedRatio, pace);
+
+  return { kind, label, currency, start, target, used, ratio, remaining, projected, perUnitLeft, status, depth, account, budgeted };
+}
+
+function statusOf(kind: TrackerKind, ratio: number, projectedRatio: number, pace: Pace): BudgetStatus {
+  const settled = pace.ended || pace.elapsed >= MIN_ELAPSED_FOR_PACE;
+
+  if (kind === "limit") {
+    if (ratio > 1) return "bad";
+    // Used exactly as budgeted, as with rent paid at the start of a month
+    if (ratio === 1) return "good";
+    if (!settled) return "neutral";
+    const outlook = pace.ended ? ratio : projectedRatio;
+    return outlook <= 1 ? "good" : outlook <= LIMIT_TOLERANCE ? "warn" : "bad";
+  }
+
+  if (ratio >= 1) return "good";
+  if (!settled) return "neutral";
+  const outlook = pace.ended ? ratio : projectedRatio;
+  return outlook >= 1 ? "good" : outlook >= GOAL_TOLERANCE ? "warn" : "bad";
+}
+
+interface Node {
+  readonly id: string;
+  readonly depth: number;
+  account?: Account;
+  currency?: Currency;
+  own?: { amount: Amount, sources: readonly SourceDescriptor[] };
+  readonly children: Node[];
+  budget: Rational;
+  used: Rational;
+}
+
+function accountRows(
+  journal: Journal,
+  budget: Budget,
+  options: BudgetReportOptions,
+  scale: Rational,
+  pace: Pace,
+): BudgetRow[] | BudgetResolutionError {
+  if (!budget.accounts.length) return [];
+
+  // Every budgeted account and its parents
+  const nodes = new Map<string, Node>();
+  const roots: Node[] = [];
+
+  const nodeFor = (id: string): Node => {
+    let node = nodes.get(id);
+    if (node) return node;
+
+    const segments = Account.splitIdentifier(id);
+    node = { id, depth: segments.length - 1, children: [], budget: ZERO, used: ZERO };
+    nodes.set(id, node);
+
+    if (segments.length > 1) {
+      nodeFor(segments.slice(0, -1).join(Account.DELIMITER)).children.push(node);
+    } else {
+      roots.push(node);
+    }
+    return node;
+  };
+
+  for (const line of budget.accounts) {
+    const node = nodeFor(line.account.identifier);
+    node.account = line.account;
+    node.currency = line.currency;
+    node.own = { amount: line.amount, sources: line.sources };
+  }
+
+  for (const node of nodes.values()) {
+    const account = journal.accountManager.getAccount(node.id);
+    if (account instanceof Account) node.account ??= account;
+  }
+
+  // A parent without its own line takes the budget's currency, or its first child's
+  const currencyOf = (node: Node): Currency => {
+    node.currency ??= budget.currency ?? currencyOf(node.children[0]);
+    return node.currency;
+  };
+  for (const node of nodes.values()) currencyOf(node);
+
+  // Budgets roll up into parents, converted at the end of the window
+  const valuationDate = options.window.to - 1;
+  const rollUp = (node: Node): BudgetResolutionError | undefined => {
+    let total = node.own ? valueIn(node.own.amount, node.currency!).times(scale) : ZERO;
+
+    for (const child of node.children) {
+      const error = rollUp(child);
+      if (error) return error;
+
+      const converted = convert(journal, child.budget, child.currency!, node.currency!, valuationDate);
+      if (converted === undefined) {
+        return new BudgetResolutionError(
+          `There is no price to convert ${child.currency!.id} into ${node.currency!.id} on ` +
+          `${toUTCDateString(valuationDate)}, to add the budget of "${child.id}" to "${node.id}".`,
+          child.own?.sources[0] ?? budget.source,
+        );
+      }
+      total = total.plus(converted);
+    }
+
+    node.budget = total;
+    return undefined;
+  };
+  for (const root of roots) {
+    const error = rollUp(root);
+    if (error) return error;
+  }
+
+  // Used amounts: every posting counts toward its account and each listed parent
+  const byCurrency = new Map<Currency, Node[]>();
+  for (const node of nodes.values()) {
+    const list = byCurrency.get(node.currency!) ?? [];
+    list.push(node);
+    byCurrency.set(node.currency!, list);
+  }
+
+  for (const [currency, list] of byCurrency) {
+    const wanted = new Set(list.map(node => node.id));
+    const sum = sumPostings(journal, options.accountPolicy, options.window, currency, budget.source, (posting) => {
+      return Account.splitIdentifier(posting.account.identifier).some((_, i, segments) =>
+        wanted.has(segments.slice(0, i + 1).join(Account.DELIMITER)));
+    }, (posting, value) => {
+      const segments = Account.splitIdentifier(posting.account.identifier);
+      for (let i = 0; i < segments.length; i++) {
+        const node = nodes.get(segments.slice(0, i + 1).join(Account.DELIMITER));
+        if (node && node.currency === currency) node.used = node.used.plus(value);
+      }
+    });
+    if (sum instanceof BudgetResolutionError) return sum;
+  }
+
+  // A parent heads where its children head, plus the pace of postings to
+  // itself and to unlisted accounts under it; so rent paid at the start of a
+  // month is not projected twice
+  const projections = new Map<Node, Rational>();
+  if (pace.started && !pace.ended && pace.elapsed > 0) {
+    const elapsed = Rational.fromNumber(pace.elapsed);
+    const project = (node: Node): Rational => {
+      const own = node.used.minus(node.budget).isZero() && node.own ? node.used : undefined;
+      if (!node.children.length) {
+        return own ?? node.used.div(elapsed);
+      }
+
+      let children = ZERO;
+      let childrenUsed = ZERO;
+      for (const child of node.children) {
+        const projected = project(child);
+        children = children.plus(convert(journal, projected, child.currency!, node.currency!, valuationDate) ?? projected);
+        childrenUsed = childrenUsed.plus(convert(journal, child.used, child.currency!, node.currency!, valuationDate) ?? child.used);
+      }
+
+      const total = children.plus(node.used.minus(childrenUsed).div(elapsed));
+      projections.set(node, total);
+      return total;
+    };
+    roots.forEach(project);
+  }
+
+  // Tree order: parents first, children by name
+  const rows: BudgetRow[] = [];
+  const visit = (node: Node) => {
+    rows.push(row("limit", node.id, node.currency!, ZERO, node.budget, node.used, pace, node.depth, !!node.own, node.account,
+      projections.get(node)));
+    [...node.children].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
+  };
+  [...roots].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
+
+  return rows;
+}
+
+/**
+ * Sums the postings matched by `policy` in the window (or up to its end, for
+ * cumulative policies), converted into `currency`.
+ */
+function sumPostings(
+  journal: Journal,
+  policy: ReportPolicy,
+  window: BudgetWindow,
+  currency: Currency,
+  source: SourceDescriptor,
+  accept: (posting: BoundPosting) => boolean,
+  onValue?: (posting: BoundPosting, value: Rational) => void,
+): { total: Rational } | BudgetResolutionError {
+  const query = policy.copy();
+  query.from = policy.cumulative ? undefined : window.from;
+  query.to = window.to;
+
+  const strategy = policy.valuationStrategy;
+  const sign = policy.inversion ? Rational.fromNumber(-1) : Rational.fromNumber(1);
+  let total = ZERO;
+  let error: BudgetResolutionError | undefined;
+
+  QueryEngine.create(query).compile().executePostings(journal, (posting) => {
+    if (!accept(posting)) return;
+
+    // Converted at the primary date, as in other reports, whichever date is queried
+    const date = strategy === "txnDate" ? posting.date :
+      strategy === "eop" ? window.to - 1 :
+        strategy;
+
+    const value = convertAmount(journal, posting.amount, currency, date);
+    if (value === undefined) {
+      error = new BudgetResolutionError(
+        `There is no price to convert ${posting.amount.toString()} into ${currency.id} on ` +
+        `${toUTCDateString(date)} (posting to "${posting.account.identifier}" on ${toUTCDateString(posting.date)}).`,
+        source,
+      );
+      return "stop";
+    }
+
+    const signed = value.times(sign);
+    total = total.plus(signed);
+    onValue?.(posting, signed);
+  });
+
+  return error ?? { total };
+}
+
+function convertAmount(journal: Journal, amount: Amount, currency: Currency, date: timestamp): Rational | undefined {
+  const entries = amount.getEntries();
+  if (entries.length === 0) return ZERO;
+  if (entries.length === 1 && entries[0].currency === currency) return entries[0].value;
+
+  const converted = amount.convertToAmount(currency, journal.currencyConversionService, new ValuationPolicy(date));
+  return isNone(converted) ? undefined : valueIn(converted, currency);
+}
+
+function convert(journal: Journal, value: Rational, from: Currency, to: Currency, date: timestamp): Rational | undefined {
+  if (from === to || value.isZero()) return value;
+  return convertAmount(journal, Amount.create([{ currency: from, value }]), to, date);
+}
+
+function valueIn(amount: Amount, currency: Currency): Rational {
+  return amount.getEntries().find(entry => entry.currency === currency)?.value ?? ZERO;
+}
+
+function unitLength(unit: PaceUnit): number {
+  return unit === "day" ? DAY : unit === "week" ? 7 * DAY : 30.4375 * DAY;
+}
+
+/** Applies query options written as text on top of a policy. */
+export type BudgetOptionsParser = (base: ReportPolicy, text: string) => ReportPolicy | Error;
+
+export interface BudgetReportRequest {
+  /** Picks the period of a repeating budget. */
+  readonly at: timestamp;
+  readonly now: timestamp;
+  /** Dates in place of the budget's own. */
+  readonly from?: timestamp;
+  readonly to?: timestamp;
+  /** Scale amounts to custom dates. */
+  readonly prorate: boolean;
+  /** Query options of the command; the budget's and each tracker's apply on top. */
+  readonly commandPolicy: ReportPolicy;
+  readonly parseOptions: BudgetOptionsParser;
+}
+
+/**
+ * Reports a budget for a request: works out the dates and scale, and layers
+ * the query options of the command, the budget and each tracker.
+ */
+export function reportBudget(
+  journal: Journal,
+  budget: Budget,
+  request: BudgetReportRequest,
+): BudgetReport | BudgetResolutionError | Error {
+  const window = budget.windowAt(request.at);
+  const from = request.from ?? window.from;
+  const to = request.to ?? window.to;
+  if (to <= from) {
+    return new Error("The end date must be after the start date.");
+  }
+
+  // Custom dates, or a last period that "to" cuts short, get a share of the amounts
+  const custom = from !== window.from || to !== window.to;
+  const truncated = !!budget.period && window.to - window.from < budget.nominalLength(window.from);
+  const scale = (custom || truncated) && request.prorate ? (to - from) / budget.nominalLength(from) : 1;
+
+  const budgetPolicy = budget.options ? request.parseOptions(request.commandPolicy, budget.options.text) : request.commandPolicy;
+  if (budgetPolicy instanceof Error) {
+    return new BudgetResolutionError(`Invalid options: ${budgetPolicy.message}`, budget.options!.source);
+  }
+
+  const accountPolicy = budgetPolicy.copy();
+  accountPolicy.accountGlob = undefined;
+
+  return computeBudgetReport(journal, budget, {
+    window: { from, to },
+    scale,
+    now: request.now,
+    accountPolicy,
+    trackerPolicy: (index) => {
+      const tracker = budget.trackers[index];
+      const policy = tracker.options ? request.parseOptions(budgetPolicy, tracker.options.text) : budgetPolicy;
+      if (policy instanceof Error) {
+        return new BudgetResolutionError(`Invalid options for "${tracker.name}": ${policy.message}`, tracker.source);
+      }
+      if (!policy.accountGlob) {
+        return new BudgetResolutionError(
+          `Tracker "${tracker.name}" needs accounts to sum, as in "${tracker.kind} ${tracker.name} = … | -a expense.*".`,
+          tracker.source,
+        );
+      }
+      return policy;
+    },
+  });
+}

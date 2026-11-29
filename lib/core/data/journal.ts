@@ -9,6 +9,7 @@ import { Configuration } from "../config/config.ts";
 import { CommitRegistry } from "./commitRegistry.ts";
 import { ValueExpressionParser } from "../parsing/valueExpressionParser.ts";
 import { TransactionValidationService } from "../accounting/transactionValidationService.ts";
+import { BudgetStore } from "../budget/budget.ts";
 
 export class Journal {
 
@@ -26,6 +27,8 @@ export class Journal {
   transactionValidationService: TransactionValidationService;
 
   valueExpressionParser: ValueExpressionParser;
+
+  budgetStore = new BudgetStore();
 
 
   configuration: Configuration = new Configuration();

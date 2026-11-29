@@ -3,6 +3,7 @@ import { ArgParseError, Positionals } from "../argparse/argparse.ts";
 import { Command, ExtensibleCommand } from "../argparse/command.ts";
 import { HelpFormatter } from "../argparse/helpFormatter.ts";
 import { AccountsCommand } from "./accounts/accounts.ts";
+import { BudgetCommand } from "./budget/budget.ts";
 import { AddCommand } from "./add/add.ts";
 import { BalancesheetCommand } from "./compound_reports/balancesheet.ts";
 import { BalancesheetequityCommand } from "./compound_reports/balancesheetequity.ts";
@@ -23,6 +24,7 @@ import { MultiqueryCommand } from "./multiquery/multiquery.ts";
 // and sends that argv downstream.
 export class RootCommand extends ExtensibleCommand {
   readonly accountsSubcommand = new AccountsCommand();
+  readonly budgetSubcommand = new BudgetCommand();
   readonly addSubcommand = new AddCommand();
   readonly infoSubcommand = new InfoCommand();
   readonly registerSubcommand = new RegisterCommand();
@@ -68,6 +70,7 @@ export class RootCommand extends ExtensibleCommand {
   override build() {
     this.setSubcommand("accounts", ["acc"], this.accountsSubcommand);
     this.setSubcommand("add", [], this.addSubcommand);
+    this.setSubcommand("budget", ["bud"], this.budgetSubcommand);
     this.setSubcommand("info", ["inf"], this.infoSubcommand);
     this.setSubcommand("register", ["reg"], this.registerSubcommand);
     this.setSubcommand("incomestatement", ["is"], this.incomestatementSubcommand);

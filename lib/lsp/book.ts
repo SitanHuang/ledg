@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { BalanceAssertionError } from "../core/accounting/balanceAssertionService.ts";
 import { Journal } from "../core/data/journal.ts";
 import { InputStreamJournalReader } from "../core/parsing/journal/inputStreamJournalReader.ts";
+import { BudgetProcessor } from "../core/budget/budgetProcessor.ts";
 import { JournalReaderAdapter } from "../core/pipelines/adapters/journalReaderAdapter.ts";
 import { DefaultTransactionPipeline } from "../core/pipelines/transactionPipeline.ts";
 import { isOk } from "../core/types.ts";
@@ -79,7 +80,7 @@ export class Book {
       },
     });
     const pipeline = DefaultTransactionPipeline.fromJournal(journal);
-    const result = await new JournalReaderAdapter(reader, pipeline, pipeline).promisifyAndBegin();
+    const result = await new JournalReaderAdapter(reader, pipeline, pipeline, new BudgetProcessor(journal)).promisifyAndBegin();
 
     this.files = files;
     this.loadMs = performance.now() - begin;

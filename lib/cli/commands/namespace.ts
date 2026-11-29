@@ -1,5 +1,6 @@
 export * from './accounts/namespace.ts';
 export * from './add/namespace.ts';
+export * from './budget/namespace.ts';
 export * from './compound_reports/namespace.ts';
 export * from './events/namespace.ts';
 export * from './git/namespace.ts';

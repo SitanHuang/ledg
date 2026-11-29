@@ -385,7 +385,7 @@ const MS_PER_DAY = 86_400_000;
  * Builds an array of consecutive Period objects that exactly cover the window
  * [`from`, `to`) using the supplied interval.
  */
-class PeriodCalculator {
+export class PeriodCalculator {
   private readonly start: Date;
   private readonly end: Date;
   private readonly intv: ReportPeriodInterval;

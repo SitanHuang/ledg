@@ -11,6 +11,11 @@ import { pathToUri, TextDocument, TextDocuments, uriToPath } from "./documents.t
 import { accountDefinitions, hoverAccount } from "./features/accountInfo.ts";
 import { hoverValue } from "./features/valueInfo.ts";
 import { completeAccount } from "./features/completion.ts";
+import { completeBudget, formatBudget, hoverBudget } from "./features/budgetInfo.ts";
+import { isBudgetFile } from "../core/parsing/budget/budgetFileReader.ts";
+import { BudgetOptionsParser } from "../core/budget/budgetReport.ts";
+import { ReportPolicy } from "../core/reports/reportPolicy.ts";
+import { relabelLocalDateAsUtc } from "../core/utils/dateUtils.ts";
 import { diagnosticForError } from "./features/diagnostics.ts";
 import { formatDocument } from "./features/formatting.ts";
 import { JsonRpcConnection } from "./protocol/jsonRpc.ts";
@@ -53,6 +58,8 @@ export interface LedgLanguageServerOptions {
   readonly dateFormat: DateFormat;
   /** Delay after the last edit before the journal is recompiled. */
   readonly reloadDelayMs?: number;
+  /** Parses the query options of budgets and trackers, for budget hovers. */
+  readonly parseBudgetOptions?: BudgetOptionsParser;
 }
 
 /**
@@ -123,12 +130,27 @@ export class LedgLanguageServer {
       .onRequest<TextDocumentPositionParams, unknown>("textDocument/completion", (params) =>
         this.withDocument(params, (document, book) => {
           const { line, character } = params.position;
+          if (isBudgetFile(document.path)) {
+            const accounts = this.accountsOf(document, book);
+            return completeBudget(document.lines[line] ?? "", line, character, { accounts, isOpen: () => true });
+          }
           return completeAccount(document.lines[line] ?? "", line, character, this.completionSource(document, book, line));
         }))
       .onRequest<TextDocumentPositionParams, unknown>("textDocument/hover", (params) =>
         this.withDocument(params, (document, book) => {
           const { line, character } = params.position;
           const amountDisplayPolicy = this.options.amountDisplayPolicy;
+
+          if (isBudgetFile(document.path)) {
+            const journal = book.lastGood;
+            return journal ? hoverBudget(document.lines, line, character, {
+              journal,
+              amountDisplayPolicy,
+              parseOptions: this.options.parseBudgetOptions ?? ((base: ReportPolicy) => base),
+              now: relabelLocalDateAsUtc(new Date()),
+              path: document.path,
+            }) : null;
+          }
 
           // A journal that failed only its balance assertions still has the
           // balances that an assertion's hover explains
@@ -151,7 +173,8 @@ export class LedgLanguageServer {
           accountDefinitions(document.lines, params.position.line, params.position.character, book.lastGood) :
           []))
       .onRequest<DocumentFormattingParams, unknown>("textDocument/formatting", (params) =>
-        this.withDocument(params, (document, book) =>
+        this.withDocument(params, (document, book) => isBudgetFile(document.path) ?
+          formatBudget(document.lines) :
           formatDocument(document.lines, new Set(this.accountsOf(document, book).map(a => a.identifier)))))
       .onRequest<{ textDocument: { uri: string } }, unknown>("ledg/status", (params) =>
         this.withDocument(params, (_, book) => this.statusOf(book)));
