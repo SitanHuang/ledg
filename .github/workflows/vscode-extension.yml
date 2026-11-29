@@ -1,0 +1,53 @@
+# Packages the VS Code extension for each release, attaches it to the
+# release, and publishes it to the Marketplace when its version is new there.
+# Publishing uses the Marketplace's trusted publishing, so no token is stored:
+# the publisher's policy names this repository and this workflow file.
+#
+# Only shell steps are used, since the repository allows no actions from
+# outside it; the runner's own git and Node.js are enough.
+name: VS Code extension
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    env:
+      REF: ${{ github.event.release.tag_name || github.ref_name }}
+    steps:
+      - name: Check out
+        run: git clone --quiet --depth 1 --branch "$REF" "https://github.com/$GITHUB_REPOSITORY.git" .
+
+      - name: Package
+        working-directory: vscode
+        run: |
+          node --version
+          npm install
+          npm run package
+          echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        working-directory: vscode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp ledg.vsix "ledg-$VERSION.vsix"
+          gh release upload "$REF" "ledg-$VERSION.vsix" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Publish to the Marketplace
+        working-directory: vscode
+        run: |
+          published=$(npx vsce show SitanHuang.ledg --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).versions[0].version))')
+          if [ "$VERSION" = "$published" ]; then
+            echo "::notice::ledg $VERSION is already on the Marketplace."
+            exit 0
+          fi
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath ledg.vsix
