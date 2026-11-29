@@ -49,6 +49,7 @@ import { DEBUG, ExitCode, LedgCLIContext } from "./context.ts";
 
     process.exit(1);
   } finally {
+    LedgCLIContext.getCurrentContext().closePrompt();
     LedgCLIContext.getCurrentContext().releaseConsoleBuffer();
   }
 })();

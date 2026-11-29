@@ -2,7 +2,7 @@
 export const DEBUG = process.argv.includes('--debug');
 
 import { execSync } from "child_process";
-import { createInterface } from "node:readline/promises";
+import { createInterface, Interface } from "node:readline/promises";
 import { EOL } from "os";
 import { Journal } from "../core/data/journal.ts";
 import { LINE_ENDING } from "../core/parsing/journal/inputStreamJournalReader.ts";
@@ -74,16 +74,30 @@ export class LedgCLIContext {
   private pipeCmdLong?: string;
   private pipeCmdShort?: string;
 
+  /**
+   * One reader is shared by all prompts, so that piped answers read ahead
+   * are kept for later prompts.
+   */
+  private promptInput?: { rl: Interface, lines: AsyncIterator<string> };
+
   async promptLine(prompt: string, opts?: LedgCLIContext.PromptLineOptions) {
     const useOpts: LedgCLIContext.PromptLineOptions = Object.assign({}, opts);
 
-    process.stdout.write(prompt);
+    if (!this.promptInput) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      this.promptInput = { rl, lines: rl[Symbol.asyncIterator]() };
+    }
+    const { rl, lines } = this.promptInput;
 
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-
-    try {
+    {
       while (true) {
-        const answer = await rl.question(prompt);
+        rl.setPrompt(prompt);
+        rl.prompt();
+        const next = await lines.next();
+        if (next.done) {
+          throw new Error("The input ended before an answer was given.");
+        }
+        const answer: string = next.value;
 
         if (useOpts.validator && !(useOpts.validator(answer))) {
           process.stdout.write('\x1b[1A');
@@ -103,9 +117,12 @@ export class LedgCLIContext {
 
         return answer;
       }
-    } finally {
-      rl.close();
     }
+  }
+
+  closePrompt() {
+    this.promptInput?.rl.close();
+    this.promptInput = undefined;
   }
 
   printlnRenderable(renderable: Renderable, method: 'log' | 'error' | 'debug' = 'log') {

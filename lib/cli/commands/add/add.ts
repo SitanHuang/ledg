@@ -106,6 +106,8 @@ export class AddCommand extends LedgCommand {
       this.noConfigOption,
       this.debugOption,
       this.showDefaultCurrencyOption,
+      // Bare amounts are written in the book's default currency
+      this.defaultCurrencyOption,
       this.dpOption
     ];
 
@@ -175,10 +177,6 @@ export class AddCommand extends LedgCommand {
         return modError;
       }
 
-      if (typeof value == 'string' && name === 'tags') {
-        value = value.toLocaleUpperCase();
-      }
-
       this.txnBuilder.metadata[name] = value;
     }
 
@@ -241,12 +239,16 @@ export class AddCommand extends LedgCommand {
 
     // A description starting with a directive keyword would be parsed as a
     // directive once written
-    const description = positionals[0].raw;
+    // Leading spaces are skipped when the journal is read
+    const description = positionals[0].raw.trimStart();
     if (/^(open|close|assert|event) /.test(description)) {
       return new Error(`Description "${description}" cannot start with the word "open", "close", "assert" or "event", since it would be parsed as a directive.`);
     }
-    if (/^[!*] |^\d{1,2}:\d{2}/.test(description)) {
-      return new Error(`Description "${description}" cannot start with "! ", "* " or a time, since it would be parsed as part of the header.`);
+    if (/^! |^\d{1,2}:\d{2}/.test(description)) {
+      return new Error(`Description "${description}" cannot start with "! " or a time, since it would be parsed as part of the header.`);
+    }
+    if (description.includes("\n") || description.includes("\r")) {
+      return new Error(`Description "${description}" cannot contain a line break, since the header is written on one line.`);
     }
 
     const txnBuilder = this.txnBuilder
