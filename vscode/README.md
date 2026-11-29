@@ -10,8 +10,7 @@ Language support for [ledg](https://github.com/SitanHuang/ledg) journals
 - account completion with fuzzy search
 - useful statistics on hovering accounts, value expressions and balance assertions
 - Go-to Definition for accounts
-- budget files: completion of settings, trackers and accounts, and each
-  budget's progress on hover
+- budget files: syntax, auto completion, and budget statistics on hover
 - proper whitespace handling fix: Makes <kbd>Tab</kbd> always insert a tab,
   and <kbd>Enter</kbd> after a transaction or posting line starts the next
   posting at its account field ("&nbsp;&nbsp;⇥"); <kbd>Enter</kbd> on an
