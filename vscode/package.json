@@ -33,6 +33,12 @@
           ".ledg2"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "ini",
+        "filenames": [
+          ".ledg2rc"
+        ]
       }
     ],
     "grammars": [
