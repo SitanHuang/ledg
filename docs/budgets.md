@@ -185,6 +185,8 @@ income and expenses together, as in the savings goal above.
 Each line of a budget is in one currency, taken from its amount, or from the
 budget's `currency` when the amount has none. In a budget with
 `currency = USD`, `[600 EUR]` makes a line in euros.
+A target that refers to other trackers with `{Name}` takes their currency, and
+any amounts written in it must be in the same currency.
 
 Postings in other currencies are converted with the journal's
 [prices](journal.md#prices), at each posting's date unless `--vs` says

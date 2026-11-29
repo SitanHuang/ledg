@@ -183,8 +183,16 @@ export class BudgetResolver {
       });
       if (failure) return failure;
 
-      const target = this.amount(text, tracker.source, currency);
+      const target = this.amount(text, tracker.source, currency, tracker.targetExpression);
       if (target instanceof BudgetResolutionError) return target;
+      // Each sum is replaced by one unit here, and so currencies that cancel out
+      // in this check may not cancel in the report
+      if (target.written.size > 1) {
+        return new BudgetResolutionError(
+          `"${tracker.targetExpression}" has more than one currency; a budget line has one.`,
+          tracker.source,
+        );
+      }
 
       visiting.delete(tracker);
       resolved.set(tracker, target.currency);
@@ -244,7 +252,7 @@ export class BudgetResolver {
     }
     // Budgets run from midnight unless a time is written, so that relative
     // dates such as "1 year ago" do not carry the time of day
-    return setting.value.includes(":") || /\d\s*[ap]\.?m\b/i.test(setting.value) ? date : toUTCMidnight(date);
+    return setting.value.includes(":") || /\d\s*[ap]\.?m\b|\bnoon\b/i.test(setting.value) ? date : toUTCMidnight(date);
   }
 
   private tracker(
@@ -262,7 +270,7 @@ export class BudgetResolver {
           source,
         );
       }
-      const whole = unquote(value);
+      const whole = unquoteWhole(value);
       const pipe = splitOutside(whole, "|");
       const optionsText = (pipe ? whole.substring(pipe[1]) : whole).trim();
       return {
@@ -273,7 +281,7 @@ export class BudgetResolver {
     }
 
     // TARGET | OPTIONS, also when the whole value is quoted
-    value = unquote(value);
+    value = unquoteWhole(value);
     const pipe = splitOutside(value, "|");
     const range = pipe ? value.substring(0, pipe[0]).trim() : value;
     const optionsText = pipe ? value.substring(pipe[1]).trim() : undefined;
@@ -326,25 +334,23 @@ export class BudgetResolver {
     text: string,
     source: SourceDescriptor,
     defaultCurrency: Currency | undefined,
-  ): { amount: Amount, currency: Currency } | BudgetResolutionError {
-    // Bare numbers are in the budget's currency, not the journal's default
-    const provider = new BudgetCurrencyProvider(this.journal.currencyProvider);
+    /** The text as written, shown in messages when parts of `text` are replaced. */
+    shown = text,
+  ): { amount: Amount, currency: Currency, written: ReadonlySet<Currency> } | BudgetResolutionError {
+    // Bare numbers are in the budget's currency rather than the journal's
+    // default, and so they add to amounts in it before round() and other
+    // functions are applied
+    const provider = new BudgetCurrencyProvider(this.journal.currencyProvider, defaultCurrency);
     const value = this.journal.valueExpressionParser.evaluateValueExpression(text, provider);
     if (value instanceof Error) {
       return new BudgetResolutionError(plainMessage(value), source);
     }
 
-    let amount = value;
-    let entries = amount.getEntries();
-    // Bare numbers are in the budget's currency, so they add to amounts in it
-    if (defaultCurrency && entries.length > 1 && entries.some(entry => entry.currency === NO_CURRENCY)) {
-      amount = Amount.create(entries.map(entry =>
-        entry.currency === NO_CURRENCY ? { currency: defaultCurrency, value: entry.value } : entry), text);
-      entries = amount.getEntries();
-    }
+    const amount = value;
+    const entries = amount.getEntries();
     if (entries.length > 1) {
       return new BudgetResolutionError(
-        `"${text}" has more than one currency; a budget line has one.`,
+        `"${shown}" has more than one currency; a budget line has one.`,
         source,
       );
     }
@@ -353,20 +359,20 @@ export class BudgetResolver {
     const written = [...provider.requested];
     const entry = entries[0] ?? (written.length === 1 ? { currency: written[0], value: new Rational(0n) } : undefined);
     if (entry && !entries.length) {
-      return { amount: Amount.ZERO, currency: entry.currency };
+      return { amount: Amount.ZERO, currency: entry.currency, written: provider.requested };
     }
     if (!entry || entry.currency === NO_CURRENCY) {
       if (!defaultCurrency) {
         return new BudgetResolutionError(
-          `"${text}" has no currency; write one, or set "currency" for the budget.`,
+          `"${shown}" has no currency; write one, or set "currency" for the budget.`,
           source,
         );
       }
       const inBudgetCurrency = entry ? Amount.create([{ currency: defaultCurrency, value: entry.value }], text) : Amount.ZERO;
-      return { amount: inBudgetCurrency, currency: defaultCurrency };
+      return { amount: inBudgetCurrency, currency: defaultCurrency, written: provider.requested };
     }
 
-    return { amount, currency: entry.currency };
+    return { amount, currency: entry.currency, written: provider.requested };
   }
 }
 
@@ -375,22 +381,20 @@ export class BudgetResolver {
  * are in `currency`, or the journal's default currency without one.
  */
 export function evaluateBudgetAmount(journal: Journal, text: string, currency?: Currency): Amount | Error {
-  const value = journal.valueExpressionParser.evaluateValueExpression(text, new BudgetCurrencyProvider(journal.currencyProvider));
-  if (value instanceof Error) return value;
-
   // Bare numbers are in `currency`, so they add to amounts in it
   const bare = currency ?? journal.currencyProvider.getOrCreateCurrencyById("");
-  const entries = value.getEntries();
-  if (!entries.some(entry => entry.currency === NO_CURRENCY)) return value;
-  return Amount.create(entries.map(entry => entry.currency === NO_CURRENCY ? { currency: bare, value: entry.value } : entry), text);
+  return journal.valueExpressionParser.evaluateValueExpression(text, new BudgetCurrencyProvider(journal.currencyProvider, bare));
 }
 
 /** Marks amounts written without a currency. */
 const NO_CURRENCY = new Currency("");
 
-/** Resolves currencies through the journal, but leaves bare numbers without one. */
+/**
+ * Resolves currencies through the journal, and bare numbers to the given
+ * currency, or to none when it is not known yet.
+ */
 class BudgetCurrencyProvider extends CurrencyProvider {
-  constructor(private readonly base: CurrencyProvider) {
+  constructor(private readonly base: CurrencyProvider, private readonly bare: Currency = NO_CURRENCY) {
     super(base.valuationConfig);
   }
 
@@ -398,7 +402,7 @@ class BudgetCurrencyProvider extends CurrencyProvider {
   readonly requested = new Set<Currency>();
 
   override getOrCreateCurrencyById(code: string): Currency {
-    if (!code) return NO_CURRENCY;
+    if (!code) return this.bare;
     const currency = this.base.getOrCreateCurrencyById(code);
     this.requested.add(currency);
     return currency;
@@ -456,4 +460,14 @@ export function replaceReferences(text: string, replace: (name: string) => strin
   return text.split(/(\[[^\]]*\])/).map(part =>
     part.startsWith("[") ? part : part.replace(TRACKER_REFERENCE, (_, name: string) => replace(name.trim())),
   ).join("");
+}
+
+/**
+ * The value without its surrounding quotes, when they enclose the whole value
+ * rather than separate parts, as in `"20" | -a "Asset"`.
+ */
+function unquoteWhole(value: string): string {
+  const quote = value[0];
+  if ((quote !== '"' && quote !== "'") || value.length < 2 || !value.endsWith(quote)) return value;
+  return value.substring(1, value.length - 1).includes(quote) ? value : value.substring(1, value.length - 1);
 }
