@@ -74,7 +74,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
     type: "string",
     description: `Output reports in "ascii" | "csv" | "html" format.`,
     defaultValueDisplay: `"ascii"`,
-    inputStringRegex: /^ascii|csv|html$/
+    inputStringRegex: /^(?:ascii|csv|html)$/
   });
 
   protected readonly dpOption = new Option({

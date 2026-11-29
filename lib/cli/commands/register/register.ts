@@ -41,7 +41,7 @@ export class RegisterCommand extends ValuationQueryCommand {
     name: "sort",
     type: "string",
     description: `Sorts postings. If using "desc" | "asc", postings will be sorted by amount, and running total will run in the sorted order. If using "date", sorting follows the --date / --date2 options in ascending order.`,
-    inputStringRegex: /^date|desc|asc$/,
+    inputStringRegex: /^(?:date|desc|asc)$/,
     defaultValue: "date",
   });
   protected sortVal = "date";

@@ -22,7 +22,7 @@ export class TagsCommand extends QueryCommand {
     type: "string",
     description: "Specify to count transactions/postings.",
     defaultValueDisplay: "txn",
-    inputStringRegex: /^txn|posting$/
+    inputStringRegex: /^(?:txn|posting)$/
   });
 
   private fieldVal = "tags";
