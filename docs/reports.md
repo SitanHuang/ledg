@@ -227,7 +227,7 @@ subreport takes its own `--name`, `-a`, `--cumulative`, `--invert` and
 filters (see `ledg query --query-help`); `--plot` draws them in the terminal.
 
 ```sh
-ledg query --monthly --plot -- \
+ledg query -f 2024 -t 2025 --monthly --plot -- \
   "--name Assets -a asset. --cumulative" \
   "--name Spending -a exp."
 ```
@@ -264,6 +264,13 @@ Arguments are the description, then accounts (as globs) each followed by an
 amount; the last account may have no amount. Use `desc:<text>` before an
 amount to give a posting a description, and `[...]` around a glob for a
 virtual posting. ledg shows the transaction and asks before writing it.
+
+The new transaction is validated as if it were the last one in the whole
+journal. When `--append-to` is used, balance assertions that come later in the
+journal are not rechecked, and so they may fail the next time the journal is
+read. With `--resolve`, amounts are rounded to 10 decimal places when written,
+and so a non-terminating amount such as `[1 USD] / 3` may cause an exact
+balance assertion to fail once the journal is read again.
 
 ```sh
 ledg add "Coffee" exp.food "4.50 USD" liab.card

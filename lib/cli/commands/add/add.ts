@@ -229,10 +229,21 @@ export class AddCommand extends LedgCommand {
     const date = this.dateVal;
     const date2 = this.date2Val;
 
+    // A description starting with a directive keyword would be parsed as a
+    // directive once written
+    const description = positionals[0].raw;
+    if (/^(open|close|assert|event) /.test(description)) {
+      return new Error(`Description "${description}" cannot start with the word "open", "close", "assert" or "event", since it would be parsed as a directive.`);
+    }
+
     const txnBuilder = this.txnBuilder
       .withDate(date)
       .withDate2(date2)
-      .withDescription(positionals[0].raw);
+      .withDescription(description)
+      // The new transaction is appended to the journal, and so it is read last.
+      // Its insertion order is set before accounts are looked up, so that an
+      // account opened on the same date is treated as open.
+      .withInsertionOrder(journal.transactionStore.size());
 
     for (let i = 1; i < positionals.length; i++) {
 
@@ -293,7 +304,11 @@ export class AddCommand extends LedgCommand {
       let lookahead: string | undefined = positionals[++i]?.raw; // consume
 
       if (lookahead?.startsWith("desc:")) {
-        posting.withDescription(lookahead.slice(5));
+        const description = lookahead.slice(5);
+        if (description.trimStart().startsWith(";")) {
+          return new Error(`Posting description "${description}" cannot start with ";", since it would be parsed as metadata.`);
+        }
+        posting.withDescription(description);
         lookahead = positionals[++i]?.raw; // consume another
       }
 
@@ -313,9 +328,6 @@ export class AddCommand extends LedgCommand {
     }
 
     const transactionPipeline = DefaultTransactionPipeline.fromJournal(journal);
-
-    // The new transaction is appended to the journal, so it is read last
-    txnBuilder.withInsertionOrder(journal.transactionStore.size());
 
     const result = transactionPipeline.processTransactions([txnBuilder]);
 
