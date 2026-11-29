@@ -1,6 +1,6 @@
-import { readFileSync } from "fs";
+import { readFileSync, statSync } from "fs";
 import { SourceableError } from "../../core/errors.ts";
-import { hasResult, Maybe, Ok, Result } from "../../core/types.ts";
+import { hasResult, isOk, Maybe, Ok, Result } from "../../core/types.ts";
 
 type ConfigGroupKey = string | symbol;
 type ConfigGroup = Map<string, string>;
@@ -10,11 +10,28 @@ export class ConfigParser {
 
   private readonly configGroups = new Map<ConfigGroupKey, ConfigGroup>();
 
+  /**
+   * Parsed files, keyed by path and modification time. Commands that parse
+   * their own options, such as each budget tracker, load the same files again.
+   */
+  private static readonly cache = new Map<string, { mtime: number, parsed: ConfigParser | SourceableError }>();
+
   load(path: string): Maybe<SourceableError> {
-    return this.readLines(
-      readFileSync(path, 'utf-8')
-      .split(/\r\n|\n|\r/)
-    );
+    const mtime = statSync(path).mtimeMs;
+    let cached = ConfigParser.cache.get(path);
+    if (cached?.mtime !== mtime) {
+      const parser = new ConfigParser();
+      const result = parser.readLines(readFileSync(path, 'utf-8').split(/\r\n|\n|\r/));
+      cached = { mtime, parsed: isOk(result) ? parser : result };
+      ConfigParser.cache.set(path, cached);
+    }
+    if (cached.parsed instanceof SourceableError) return cached.parsed;
+
+    for (const [key, group] of cached.parsed.configGroups) {
+      const target = this.getOrCreateGroupMap(key);
+      for (const [name, value] of group) target.set(name, value);
+    }
+    return Ok;
   }
 
   getConfigGroup(key: ConfigGroupKey) {
