@@ -113,8 +113,10 @@ exclusive, so `-f 2024-01 -t 2024-02` is January.
 ledg is -f 2024 -t 2025 --monthly --avg
 ```
 
-Without `--from` and `--to`, these reports cover the current year up to the
-start of next month.
+Without `--from` and `--to`, the financial statements cover the current year up
+to the start of next month; the `query` command is a special case that uses
+unbounded date range by default, and so `--from` and `--to` needs to be
+explicitly provided in order to specify the period interval.
 
 ## Financial statements
 

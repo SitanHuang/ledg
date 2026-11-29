@@ -17,11 +17,8 @@ npm run vim:install -- --target <dir>  # any runtime directory
 
 This vim plugin includes filetypes for:
 
-  - price files
-    - \*.prices.ledg
   - journal files
-    - \*.edit.ledg
-    - \*.\\d{4}.ledg
+    - \*.ledg and \*.ledg2, price files (\*.prices.ledg) included
   - config files
     - \*.config.ledg
   - budget files

@@ -287,7 +287,7 @@ describe('ReportPolicy - un-bounded period support', () => {
         .withReportFrom(ts('2024-01-01'))
         .withReportPeriodInterval(1, 0, 0)
         .periods()
-    ).toThrow(/Unbounded reporting periods/);
+    ).toThrow(/need both --from and --to/);
   });
 });
 

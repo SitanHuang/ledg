@@ -236,7 +236,7 @@ export class ReportPolicy extends QueryPolicy {
       // Unbounded period
 
       if (this.reportPeriodInterval?.isFinite()) {
-        throw new Error("Unbounded reporting periods cannot have finite period interval.");
+        throw new Error("Repeating periods, such as --monthly, need both --from and --to.");
       }
       this.withSingleReportPeriod();
 
