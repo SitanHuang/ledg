@@ -23,7 +23,7 @@
       }
     },
     "setting": {
-      "begin": "^\\s*(from|to|period|currency|options)\\s*(=)",
+      "begin": "(?i)^\\s*(from|to|period|currency|options)\\s*(=)",
       "beginCaptures": {
         "1": { "name": "keyword.other.setting.ledg-budget" },
         "2": { "name": "keyword.operator.assignment.ledg-budget" }
@@ -32,7 +32,7 @@
       "patterns": [{ "include": "#comment" }, { "include": "#value" }]
     },
     "tracker": {
-      "begin": "^\\s*(goal|limit|track)\\s+([^=]+?)\\s*(=)",
+      "begin": "(?i)^\\s*(goal|limit|track)\\s+([^=]+?)\\s*(=)",
       "beginCaptures": {
         "1": { "name": "keyword.other.tracker.ledg-budget" },
         "2": { "name": "entity.name.function.tracker.ledg-budget" },
@@ -52,6 +52,8 @@
     },
     "value": {
       "patterns": [
+        { "match": "(?:^|(?<=[\\s:=]))'[^']*'", "name": "string.quoted.single.ledg-budget" },
+        { "begin": "\\(", "end": "\\)", "patterns": [{ "include": "#value" }] },
         { "match": "(?<=\\s)\\|(?=\\s|$)", "name": "keyword.operator.query.ledg-budget" },
         { "match": "\\{[^{}]+\\}", "name": "variable.other.tracker.ledg-budget" },
         { "match": "\\.\\.", "name": "keyword.operator.range.ledg-budget" },
