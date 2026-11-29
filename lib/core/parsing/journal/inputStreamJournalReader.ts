@@ -1,4 +1,4 @@
-import { globSync } from "glob";
+import { globSync, hasMagic } from "glob";
 import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -10,6 +10,7 @@ import { LedgObject, LedgObjectBuilder, Metadata, validateMetadataKeyValPair } f
 import { SourceDescriptor } from "../../data/sourceDescriptor.ts";
 import { SourceableError } from "../../errors.ts";
 import { hasResult, isOk, Maybe, Ok, timestamp } from "../../types.ts";
+import { parseStrictIsoUtc } from "../../utils/dateUtils.ts";
 import { JournalReader } from "./journalReader.ts";
 import { parseAssertDirectiveBody, parsePostingLine } from "./postingLine.ts";
 import { BudgetFileReader, isBudgetFile } from "../budget/budgetFileReader.ts";
@@ -63,6 +64,8 @@ export class InputStreamJournalReader extends JournalReader {
   protected upstream!: Readable;
   protected readonly sourceModifiable: boolean;
   protected readonly streamProvider?: JournalStreamProvider;
+  /** This file and the files that include it, which an include must not read again. */
+  protected readonly ancestors: ReadonlySet<string>;
 
   private rl!: Interface;
 
@@ -79,16 +82,19 @@ export class InputStreamJournalReader extends JournalReader {
     readStream,
     sourceModifiable = true,
     streamProvider,
+    ancestors,
   }: {
     filePath: string,
     readStream?: Readable,
     sourceModifiable: boolean,
     /** Also applies to every included file. */
     streamProvider?: JournalStreamProvider,
+    ancestors?: ReadonlySet<string>,
   }) {
     super();
 
     this.originalFilePath = filePath;
+    this.ancestors = new Set([...(ancestors ?? []), resolve(filePath)]);
 
     if (readStream) {
       this.upstream = readStream;
@@ -267,7 +273,7 @@ export class InputStreamJournalReader extends JournalReader {
     }
 
     const dateStr = match[2] ? (match[1] + match[2]) : match[1];
-    const date: timestamp = Date.parse(dateStr + 'Z');
+    const date: timestamp = parseStrictIsoUtc(dateStr + 'Z');
 
     if (isNaN(date)) {
       return this.raiseError(this.currentLine, `Date "${dateStr}" is not a valid ISO date.`);
@@ -276,7 +282,10 @@ export class InputStreamJournalReader extends JournalReader {
     const cur1 = match[3];
     const valueExpr = match[4];
 
-    return this.onPricing(date, cur1, valueExpr);
+    const priced = this.onPricing(date, cur1, valueExpr);
+    // Located at this line, like other errors
+    return isOk(priced) ? priced :
+      this.raiseError(this.currentLine, (priced as Error).message.split("\n")[0].replace(/ \(Line [^)]*\)$/, ""));
   }
 
   private parsePostingMetadata(currentPosting: PostingBuilder, line: string): Maybe {
@@ -320,7 +329,7 @@ export class InputStreamJournalReader extends JournalReader {
 
     // Case 1: only auxiliary date override
     if (inner.startsWith('=')) {
-      const ts2 = Date.parse(inner.substring(1) + 'Z');
+      const ts2 = parseStrictIsoUtc(inner.substring(1) + 'Z');
 
       if (isNaN(ts2)) {
         return this.raiseError(this.currentLine, "Auxiliary date is not a valid ISO date.");
@@ -335,10 +344,10 @@ export class InputStreamJournalReader extends JournalReader {
     let ts1: number;
     let primaryLen: number;
     if (inner.charCodeAt(13) === 0x3A && inner.charCodeAt(16) === 0x3A) {
-      ts1 = Date.parse(inner.substring(0, 19) + 'Z');
+      ts1 = parseStrictIsoUtc(inner.substring(0, 19) + 'Z');
       primaryLen = 19;
     } else {
-      ts1 = Date.parse(inner.substring(0, 10) + 'Z');
+      ts1 = parseStrictIsoUtc(inner.substring(0, 10) + 'Z');
       primaryLen = 10;
     }
 
@@ -351,7 +360,7 @@ export class InputStreamJournalReader extends JournalReader {
     // if there's an '=' right after the primary
     if (inner[primaryLen] === '=') {
       const start2 = primaryLen + 1;
-      const ts2 = Date.parse(inner.substring(start2) + 'Z');
+      const ts2 = parseStrictIsoUtc(inner.substring(start2) + 'Z');
 
       if (isNaN(ts2)) {
         return this.raiseError(this.currentLine, "Auxiliary date is not a valid ISO date.");
@@ -454,17 +463,25 @@ export class InputStreamJournalReader extends JournalReader {
     let date1End = 0;
     let timestamp = NaN;
     if (line[13] == ':' && line[16] == ':') {
-      timestamp = Date.parse(line.substring(0, 19) + 'Z');
+      timestamp = parseStrictIsoUtc(line.substring(0, 19) + 'Z');
       date1End = 19;
+      if (isNaN(timestamp)) {
+        return this.raiseError(line, "Time is not valid; times are written HH:MM:SS.");
+      }
+    } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(?!:\d)/.test(line)) {
+      return this.raiseError(line, "Times are written HH:MM:SS.");
     }
 
     if (isNaN(timestamp)) { // fall back to date only
-      timestamp = Date.parse(line.substring(0, 10) + 'Z');
+      timestamp = parseStrictIsoUtc(line.substring(0, 10) + 'Z');
       date1End = 10;
     }
 
     if (isNaN(timestamp)) {
       return this.raiseError(line, "Primary date is not a valid ISO date.");
+    }
+    if (line[date1End] !== undefined && !/[\s=]/.test(line[date1End])) {
+      return this.raiseError(line, "A date must be followed by a space.");
     }
 
     // Extract Aux Date
@@ -472,12 +489,12 @@ export class InputStreamJournalReader extends JournalReader {
     let timestamp2 = NaN;
     if (line[date1End] == '=') {
       if (line[date1End + 1 + 13] == ':' && line[date1End + 1 + 16] == ':') {
-        timestamp2 = Date.parse(line.substring(date1End + 1, date1End + 1 + 19) + 'Z');
+        timestamp2 = parseStrictIsoUtc(line.substring(date1End + 1, date1End + 1 + 19) + 'Z');
         date2End = date1End + 1 + 19;
       }
 
       if (isNaN(timestamp2)) { // fall back to date only
-        timestamp2 = Date.parse(line.substring(date1End + 1, date1End + 1 + 10) + 'Z');
+        timestamp2 = parseStrictIsoUtc(line.substring(date1End + 1, date1End + 1 + 10) + 'Z');
         date2End = date1End + 1 + 10;
       }
     } else {
@@ -540,7 +557,7 @@ export class InputStreamJournalReader extends JournalReader {
         }
       }
 
-      if (desc.startsWith("event")) {
+      if (/^event(\s|$)/.test(desc)) {
         desc = this.parseEventDescription(desc, metadata);
       }
     }
@@ -601,6 +618,15 @@ export class InputStreamJournalReader extends JournalReader {
       return;
     }
 
+    // A glob may match this file or one that includes it, which would be read
+    // forever; those are skipped, and naming one outright is an error
+    const repeated = paths.filter(path => this.ancestors.has(resolve(path)));
+    if (repeated.length && !hasMagic(includePath, { windowsPathsNoEscape: process.platform === "win32" })) {
+      this.haltWithError(this.raiseError(this.currentLine, `"${includePath}" is already being read; includes cannot repeat a file.`));
+      return;
+    }
+    paths.splice(0, paths.length, ...paths.filter(path => !repeated.includes(path)));
+
     // Treat the whole sequence as one logical child
     this.isPaused = true;
     this.pendingChildren++;
@@ -638,6 +664,7 @@ export class InputStreamJournalReader extends JournalReader {
         filePath: nextPath,
         sourceModifiable: this.sourceModifiable,
         streamProvider: this.streamProvider,
+        ancestors: this.ancestors,
       };
       // Budget files have their own syntax and reader
       const child = (isBudgetFile(nextPath) ?
