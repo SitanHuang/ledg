@@ -1,6 +1,6 @@
 import { LedgObject } from "../../../core/data/ledgObject.ts";
 import { PostingAcceptor, TransactionAcceptor } from "../../../core/namespace.ts";
-import { extractUserSpecifiedModifierVal, QueryEngine } from "../../../core/reports/query/queryEngine.ts";
+import { extractUserSpecifiedModifierVal, metadataText, QueryEngine } from "../../../core/reports/query/queryEngine.ts";
 import { hasResult, isOk, Maybe, Ok } from "../../../core/types.ts";
 import { Table } from "../../../render/namespace.ts";
 import { ArgParseError, Positionals } from "../../argparse/argparse.ts";
@@ -82,9 +82,10 @@ export class TagsCommand extends QueryCommand {
         const val = extractUserSpecifiedModifierVal(obj, this.fieldVal);
         if (val === undefined || val === null || val === "") return;
 
-        // As --help says, metadata values are split on commas; descriptions and
-        // ids are not
-        split = /^(description|desc|id)$/.test(this.fieldVal) ? [String(val)] : String(val).split(",");
+        // As --help says, metadata values are split on commas; descriptions, ids,
+        // and JSON objects and arrays are not
+        const text = metadataText(val);
+        split = /^(description|desc|id)$/.test(this.fieldVal) || typeof val === "object" ? [text] : text.split(",");
       }
 
       // A value repeated in one transaction or posting counts once

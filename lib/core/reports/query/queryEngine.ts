@@ -25,7 +25,8 @@ export class QueryEngine {
     const testModQuery = (modQuery: ModifierQuery, target: unknown): boolean =>
       modQuery === false
         ? target === undefined
-        : modQuery.exec(target?.toString() ?? '') !== null; // `g` / `y` flags cause hysteresis of `test()`, must use `exec`
+        // A missing value is matched as empty text, so that "^(?!true)" matches it
+        : modQuery.exec(target === undefined ? '' : metadataText(target)) !== null; // `g` / `y` flags cause hysteresis of `test()`, must use `exec`
 
     const query: Query = {
       acceptLedgObject: (ledgObject: LedgObject): boolean => {
@@ -90,7 +91,7 @@ export class QueryEngine {
           } else if (modId == 'id') {
             target = ledgObject instanceof Posting ? ledgObject.transactionID : ledgObject.id;
           } else {
-            target = ledgObject.metadata[modId];
+            target = metadataValue(ledgObject.metadata, modId);
           }
 
           if (!testModQuery(modQuery, target)) {
@@ -124,6 +125,20 @@ export function extractUserSpecifiedModifierVal(
   } else if (modId == 'id') {
     return ledgObject instanceof Posting ? ledgObject.transactionID : ledgObject.id;
   } else {
-    return ledgObject.metadata[modId];
+    return metadataValue(ledgObject.metadata, modId);
   }
+}
+
+/** A metadata value as text, with objects and arrays written as JSON. */
+export function metadataText(value: unknown): string {
+  return typeof value === "object" && value !== null ? JSON.stringify(value) : String(value);
+}
+
+/**
+ * A metadata value, inherited from the transaction or not, but never a
+ * property that every object inherits, such as "constructor".
+ */
+function metadataValue(metadata: Record<string, unknown>, key: string): unknown {
+  const value = metadata[key];
+  return value !== undefined && value === (Object.prototype as Record<string, unknown>)[key] ? undefined : value;
 }
