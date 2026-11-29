@@ -80,7 +80,7 @@ export function lexBudgetLine(line: string): BudgetLine | BudgetSyntaxError {
 
   return {
     kind: "entry",
-    key: line.substring(keyStart, keyEnd).replace(/\s+/g, " "),
+    key: line.substring(keyStart, keyEnd),
     keyStart,
     keyEnd,
     value: line.substring(valueStart, valueEnd),

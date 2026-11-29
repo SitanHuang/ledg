@@ -12,7 +12,7 @@ import { toUTCDateString } from "../utils/dateUtils.ts";
 import { Currency } from "../valuation/currency.ts";
 import { ValuationPolicy } from "../valuation/policy.ts";
 import { Budget, BudgetWindow, TrackerKind } from "./budget.ts";
-import { BudgetResolutionError, plainMessage, TRACKER_REFERENCE } from "./budgetResolver.ts";
+import { BudgetResolutionError, evaluateBudgetAmount, plainMessage, replaceReferences } from "./budgetResolver.ts";
 import { compareText } from "../utils/compareText.ts";
 
 export type BudgetStatus = "good" | "warn" | "bad" | "neutral";
@@ -56,7 +56,7 @@ export interface BudgetReport {
 
 export interface BudgetReportOptions {
   readonly window: BudgetWindow;
-  readonly scale: number;
+  readonly scale: number | Rational;
   readonly now: timestamp;
   /** Query options of the budget and of the command, for account budgets. */
   readonly accountPolicy: ReportPolicy;
@@ -89,7 +89,7 @@ export function computeBudgetReport(
   const elapsed = Math.min(Math.max((now - window.from) / length, 0), 1);
   const paceUnit: PaceUnit = length <= 62 * DAY ? "day" : length <= 400 * DAY ? "week" : "month";
   const unitsLeft = (window.to - Math.max(now, window.from)) / unitLength(paceUnit);
-  const scale = Rational.fromNumber(options.scale);
+  const scale = options.scale instanceof Rational ? options.scale : Rational.fromNumber(options.scale);
 
   const pace = { elapsed, unitsLeft, started: now >= window.from, ended: now >= window.to };
 
@@ -159,7 +159,7 @@ export function computeBudgetReport(
   const accounts = accountRows(journal, budget, options, scale, pace);
   if (accounts instanceof BudgetResolutionError) return accounts;
 
-  return { budget, window, scale: options.scale, elapsed, paceUnit, trackers, accounts };
+  return { budget, window, scale: scale.toNumber(), elapsed, paceUnit, trackers, accounts };
 }
 
 interface Pace {
@@ -178,14 +178,15 @@ function evaluateTarget(
 ): Amount | BudgetResolutionError {
   const tracker = budget.trackers[index];
 
-  const text = tracker.targetExpression!.replace(TRACKER_REFERENCE, (_, name: string) => {
-    const referred = budget.trackers.findIndex(t => t.name === name.trim());
+  const text = replaceReferences(tracker.targetExpression!, (name) => {
+    const referred = budget.trackers.findIndex(t => t.name === name);
     const { numerator, denominator } = sums[referred];
-    // Exact, as a fraction
+    // As a fraction, without rounding
     return `([${numerator} ${budget.trackers[referred].currency.id}] / ${denominator})`;
   });
 
-  const value = journal.valueExpressionParser.evaluateValueExpression(text, journal.currencyProvider);
+  // Bare numbers, as in "{Food} + [5]", are in the tracker's currency
+  const value = evaluateBudgetAmount(journal, text, tracker.currency);
   if (value instanceof Error) {
     return new BudgetResolutionError(`The target of "${tracker.name}" is invalid: ${plainMessage(value)}`, tracker.source);
   }
@@ -224,8 +225,8 @@ function row(
 
   let projected: Rational | undefined;
   let perUnitLeft: Rational | undefined;
-  // A limit used exactly as budgeted is not projected, unless it is a parent
-  // whose children head elsewhere
+  // A limit used in full is not projected, unless it is a parent whose
+  // children head elsewhere
   const settledAtTarget = kind === "limit" && remaining.isZero() && !projectedOverride;
   if (running && !settledAtTarget) {
     projected = projectedOverride ?? linear();
@@ -257,7 +258,7 @@ function statusOf(kind: TrackerKind, ratio: number, projectedRatio: number, pace
 
   if (kind === "limit") {
     if (ratio > 1) return "bad";
-    // Used exactly as budgeted, as with rent paid at the start of a month
+    // Used in full, as with rent paid at the start of a month
     if (ratio === 1 && !projected) return "good";
     if (!settled) return "neutral";
     const outlook = pace.ended ? ratio : projectedRatio;

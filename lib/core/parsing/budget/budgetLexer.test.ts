@@ -22,7 +22,7 @@ describe('lexBudgetLine', () => {
   it('reads an entry with exact offsets, and strips comments after whitespace', () => {
     const line = 'goal  Save = 1000 | -a ast.sav   ; for the trip';
     const lexed = lexBudgetLine(line);
-    expect(lexed).toMatchObject({ kind: 'entry', key: 'goal Save', value: '1000 | -a ast.sav' });
+    expect(lexed).toMatchObject({ kind: 'entry', key: 'goal  Save', value: '1000 | -a ast.sav' });
     if (lexed instanceof Error || lexed.kind !== 'entry') throw lexed;
     expect(line.substring(lexed.keyStart, lexed.keyEnd)).toBe('goal  Save');
     expect(line.substring(lexed.valueStart, lexed.valueEnd)).toBe('1000 | -a ast.sav');

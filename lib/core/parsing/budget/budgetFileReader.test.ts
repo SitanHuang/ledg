@@ -61,7 +61,7 @@ describe('BudgetFileReader', () => {
     expect(result).toBe(Ok);
     expect(summary(definitions)).toEqual([
       ['Monthly', 2, [['period', 'monthly', 3], ['Expense.Food', '300', 4]]],
-      ['Summer trip', 6, [['goal Save up', '1000 | -a ast.sav', 7]]],
+      ['Summer trip', 6, [['goal   Save  up', '1000 | -a ast.sav', 7]]],
     ]);
   });
 

@@ -70,7 +70,7 @@ export function completeBudget(
       items: PERIODS.filter(word => word.startsWith(typed)).map(word => ({
         label: word,
         kind: CompletionItemKind.Value,
-        textEdit: { range: range(lineNumber, start, character), newText: word },
+        textEdit: { range: range(lineNumber, start, character + /^\w*/.exec(line.substring(character))![0].length), newText: word },
       })),
     };
   }
@@ -133,7 +133,7 @@ export function hoverBudget(
 
   const tracker = /^(goal|limit|track)\s+(.+)$/i.exec(lexed.key);
   const row = tracker ?
-    report.trackers.find(r => r.label === tracker[2]) :
+    report.trackers.find(r => r.label === tracker[2].replace(/\s+/g, " ")) :
     report.accounts.find(r => r.label === lexed.key);
   if (!row) return null;
 
@@ -207,10 +207,13 @@ function describeRow(row: BudgetRow, report: BudgetReport, context: BudgetHoverC
 
   const lines = [`Used ${code(row.used, row.currency, context)} of ${code(row.target, row.currency, context)} (${percent(row)})`];
 
-  const left = `Left ${code(row.remaining, row.currency, context)}`;
-  lines.push(row.perUnitLeft && row.ratio < 1 ?
-    `${left}, ${code(row.perUnitLeft.round(2), row.currency, context)} per ${report.paceUnit}` :
-    left);
+  // A goal that is reached gets no "Left" line, as in the CLI
+  if (!(row.kind === "goal" && row.ratio >= 1)) {
+    const left = `Left ${code(row.remaining, row.currency, context)}`;
+    lines.push(row.perUnitLeft && row.ratio < 1 ?
+      `${left}, ${code(row.perUnitLeft.round(2), row.currency, context)} per ${report.paceUnit}` :
+      left);
+  }
 
   if (row.projected) {
     lines.push(`Projected ${code(row.projected.round(2), row.currency, context)} by ${toUTCDateString(report.window.to - 1)}`);

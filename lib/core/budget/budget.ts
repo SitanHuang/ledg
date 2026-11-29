@@ -4,6 +4,7 @@ import { SourceDescriptor } from "../data/sourceDescriptor.ts";
 import { Maybe, Ok, timestamp } from "../types.ts";
 import { Currency } from "../valuation/currency.ts";
 import { Period, PeriodCalculator, ReportPeriodInterval } from "../reports/reportPolicy.ts";
+import { Rational } from "../math/rational.ts";
 
 /** A `key = value` line of a budget file, as written. */
 export interface BudgetEntry {
@@ -98,22 +99,24 @@ export class Budget {
    * a whole budget or period, 2 for two whole months of a monthly budget, and
    * a fraction for part of one, such as a last period that `to` cuts short.
    */
-  share(from: timestamp, to: timestamp): number {
+  share(from: timestamp, to: timestamp): Rational {
+    // As fractions, so that a sixth of an amount is not rounded first
+    const ratio = (part: number, whole: number) => new Rational(BigInt(part), BigInt(whole)).reduce();
     if (!this.period) {
-      return (to - from) / (this.to! - this.from);
+      return ratio(to - from, this.to! - this.from);
     }
 
     const periods = this.periods(to, true);
     const length = (p: Period) => p.to! - p.from!;
-    let share = 0;
+    let share = new Rational(0n);
 
     for (const period of periods) {
       const overlap = Math.min(period.to!, to) - Math.max(period.from!, from);
-      if (overlap > 0) share += overlap / length(period);
+      if (overlap > 0) share = share.plus(ratio(overlap, length(period)));
     }
     // Before the first period, at the first period's length
     if (from < this.from) {
-      share += (Math.min(this.from, to) - from) / length(periods[0]);
+      share = share.plus(ratio(Math.min(this.from, to) - from, length(periods[0])));
     }
     return share;
   }

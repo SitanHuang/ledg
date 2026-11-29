@@ -110,7 +110,9 @@ export class BudgetResolver {
 
       const tracker = TRACKER_KEY.exec(entry.key);
       if (tracker) {
-        const parsed = this.tracker(tracker[1].toLowerCase() as TrackerKind, tracker[2], entry.value, entry.source, currency);
+        // A tracker's name is a label, and so runs of whitespace in it become one
+        // space; account keys are kept as written
+        const parsed = this.tracker(tracker[1].toLowerCase() as TrackerKind, tracker[2].replace(/\s+/g, " "), entry.value, entry.source, currency);
         if (parsed instanceof BudgetResolutionError) return parsed;
         const { startText, ...result } = parsed;
         if (startText !== undefined) pendingStarts.set(result, startText);
@@ -162,19 +164,24 @@ export class BudgetResolver {
       }
       visiting.add(tracker);
 
-      let text = tracker.targetExpression;
-      for (const [reference, name] of tracker.targetExpression.matchAll(TRACKER_REFERENCE)) {
-        const referred = trackers.find(t => t.name === name.trim());
+      let failure: BudgetResolutionError | undefined;
+      const text = replaceReferences(tracker.targetExpression, (name) => {
+        const referred = trackers.find(t => t.name === name);
         if (!referred) {
-          return new BudgetResolutionError(
-            `"${tracker.name}" refers to "${name.trim()}", which is not a tracker of this budget.`,
+          failure ??= new BudgetResolutionError(
+            `"${tracker.name}" refers to "${name}", which is not a tracker of this budget.`,
             tracker.source,
           );
+          return "[0]";
         }
         const referredCurrency = currencyOf(referred);
-        if (referredCurrency instanceof BudgetResolutionError) return referredCurrency;
-        text = text.replace(reference, `[1 ${referredCurrency.id}]`);
-      }
+        if (referredCurrency instanceof BudgetResolutionError) {
+          failure ??= referredCurrency;
+          return "[0]";
+        }
+        return `[1 ${referredCurrency.id}]`;
+      });
+      if (failure) return failure;
 
       const target = this.amount(text, tracker.source, currency);
       if (target instanceof BudgetResolutionError) return target;
@@ -237,7 +244,7 @@ export class BudgetResolver {
     }
     // Budgets run from midnight unless a time is written, so that relative
     // dates such as "1 year ago" do not carry the time of day
-    return setting.value.includes(":") ? date : toUTCMidnight(date);
+    return setting.value.includes(":") || /\d\s*[ap]\.?m\b/i.test(setting.value) ? date : toUTCMidnight(date);
   }
 
   private tracker(
@@ -255,8 +262,9 @@ export class BudgetResolver {
           source,
         );
       }
-      const pipe = splitOutside(value, "|");
-      const optionsText = (pipe ? value.substring(pipe[1]) : value).trim();
+      const whole = unquote(value);
+      const pipe = splitOutside(whole, "|");
+      const optionsText = (pipe ? whole.substring(pipe[1]) : whole).trim();
       return {
         kind, name, start: Amount.ZERO, target: Amount.ZERO, currency: defaultCurrency,
         options: optionsText ? { text: optionsText, source } : undefined,
@@ -370,11 +378,11 @@ export function evaluateBudgetAmount(journal: Journal, text: string, currency?: 
   const value = journal.valueExpressionParser.evaluateValueExpression(text, new BudgetCurrencyProvider(journal.currencyProvider));
   if (value instanceof Error) return value;
 
+  // Bare numbers are in `currency`, so they add to amounts in it
+  const bare = currency ?? journal.currencyProvider.getOrCreateCurrencyById("");
   const entries = value.getEntries();
-  if (entries.length === 1 && entries[0].currency === NO_CURRENCY) {
-    return Amount.create([{ currency: currency ?? journal.currencyProvider.getOrCreateCurrencyById(""), value: entries[0].value }], text);
-  }
-  return value;
+  if (!entries.some(entry => entry.currency === NO_CURRENCY)) return value;
+  return Amount.create(entries.map(entry => entry.currency === NO_CURRENCY ? { currency: bare, value: entry.value } : entry), text);
 }
 
 /** Marks amounts written without a currency. */
@@ -437,4 +445,15 @@ export function locateBudgetError(error: BudgetResolutionError): InputStreamJour
     "",
     error,
   );
+}
+
+/**
+ * Replaces each tracker reference, such as "{Food}", outside a bracketed
+ * amount, since braces inside one can be part of a currency, as in
+ * "[20 {USD}]".
+ */
+export function replaceReferences(text: string, replace: (name: string) => string): string {
+  return text.split(/(\[[^\]]*\])/).map(part =>
+    part.startsWith("[") ? part : part.replace(TRACKER_REFERENCE, (_, name: string) => replace(name.trim())),
+  ).join("");
 }

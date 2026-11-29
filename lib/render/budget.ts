@@ -46,7 +46,7 @@ export class BudgetRenderer {
       new Stylable(`  ${formatDate(window.from)} to ${formatDate(last)}`).dim(true),
     ];
 
-    const days = Math.round((window.to - window.from) / DAY);
+    const days = Math.max(1, Math.round((window.to - window.from) / DAY));
     let when: string;
     if (now < window.from) {
       when = `starts in ${plural(Math.ceil((window.from - now) / DAY), "day")}`;

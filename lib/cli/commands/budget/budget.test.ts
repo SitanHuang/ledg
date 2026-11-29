@@ -118,6 +118,11 @@ describe('reportBudget with budget query options', () => {
     expect(report.accounts.find(row => row.label === 'Expense.Rent')!.target.toNumber()).toBe(3);
   });
 
+  it('reads bare numbers in a target with references in the tracker currency', async () => {
+    const { journal, budget } = await load([...MONTHLY, 'track Food = -a exp.food.*', 'limit More = {Food} + [5] | -a exp.food.*'].join('\n'));
+    expect(reportOf(journal, budget).trackers[1].target.toNumber()).toBe(145);
+  });
+
   it('reads braces inside an amount literal as its currency, not a reference', async () => {
     const definitions = load([...MONTHLY, 'limit Odd = [20 {USD}] | -a exp.rent'].join('\n'));
     await expect(definitions).resolves.toBeDefined();

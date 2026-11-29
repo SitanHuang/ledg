@@ -93,32 +93,32 @@ describe('Budget.windowAt', () => {
 describe('Budget.share', () => {
   it('is the part of a budget that does not repeat', () => {
     const b = budget('2026-06-01', '2026-07-01');
-    expect(b.share(date('2026-06-01'), date('2026-07-01'))).toBe(1);
-    expect(b.share(date('2026-06-01'), date('2026-06-16'))).toBe(0.5);
+    expect(b.share(date('2026-06-01'), date('2026-07-01')).toNumber()).toBe(1);
+    expect(b.share(date('2026-06-01'), date('2026-06-16')).toNumber()).toBe(0.5);
   });
 
   it('counts whole periods of a repeating budget, whatever their lengths', () => {
     const b = budget('2024-01-01', undefined, MONTHLY);
-    expect(b.share(date('2024-01-01'), date('2024-03-01'))).toBe(2);
-    expect(b.share(date('2024-02-01'), date('2024-04-01'))).toBe(2);
-    expect(b.share(date('2024-02-01'), date('2024-03-01'))).toBe(1);
+    expect(b.share(date('2024-01-01'), date('2024-03-01')).toNumber()).toBe(2);
+    expect(b.share(date('2024-02-01'), date('2024-04-01')).toNumber()).toBe(2);
+    expect(b.share(date('2024-02-01'), date('2024-03-01')).toNumber()).toBe(1);
   });
 
   it('counts parts of periods by their own lengths', () => {
     const b = budget('2026-01-01', undefined, MONTHLY);
     // half of February and half of March
-    expect(b.share(date('2026-02-15'), date('2026-03-16T12:00:00'))).toBeCloseTo(0.5 + 0.5);
-    expect(b.share(date('2026-02-01'), date('2026-02-08'))).toBeCloseTo(7 / 28);
+    expect(b.share(date('2026-02-15'), date('2026-03-16T12:00:00')).toNumber()).toBeCloseTo(0.5 + 0.5);
+    expect(b.share(date('2026-02-01'), date('2026-02-08')).toNumber()).toBeCloseTo(7 / 28);
   });
 
   it('counts dates before the budget at the first period\'s length', () => {
     const b = budget('2026-02-01', undefined, MONTHLY);
-    expect(b.share(date('2026-01-04'), date('2026-02-01'))).toBeCloseTo(1);
+    expect(b.share(date('2026-01-04'), date('2026-02-01')).toNumber()).toBeCloseTo(1);
   });
 
   it('is 1 for a quarter or a year', () => {
-    expect(budget('2026-01-01', undefined, QUARTERLY).share(date('2026-04-01'), date('2026-07-01'))).toBe(1);
-    expect(budget('2026-01-01', undefined, YEARLY).share(date('2027-01-01'), date('2028-01-01'))).toBe(1);
+    expect(budget('2026-01-01', undefined, QUARTERLY).share(date('2026-04-01'), date('2026-07-01')).toNumber()).toBe(1);
+    expect(budget('2026-01-01', undefined, YEARLY).share(date('2027-01-01'), date('2028-01-01')).toNumber()).toBe(1);
   });
 });
 
@@ -182,6 +182,6 @@ describe('Budget periods cut short by "to"', () => {
   it('ends the last window at "to", but measures it against the whole period', () => {
     const b = budget('2026-01-01', '2026-02-10', MONTHLY);
     expect(windowAt(b, '2026-02-05')).toEqual(['2026-02-01', '2026-02-10']);
-    expect(b.share(date('2026-02-01'), date('2026-02-10'))).toBeCloseTo(9 / 28);
+    expect(b.share(date('2026-02-01'), date('2026-02-10')).toNumber()).toBeCloseTo(9 / 28);
   });
 });
