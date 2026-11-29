@@ -6,6 +6,7 @@
 "                    tab, optionally wrapped in brackets for virtual postings
 "   directives:      YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] open|close Account
 "                    YYYY-MM-DD[ HH:MM:SS][=YYYY-MM-DD[ HH:MM:SS]] assert Account|[Account] =|== amount
+"   budget files:    Account = amount, and after -a in a tracker's options
 "
 " Completion offers the segments that may follow the dots typed so far, so
 " "Expenses.Food." completes the children of Expenses.Food.
@@ -29,6 +30,13 @@ function! ledg#complete#context(line, col) abort
     if l:before[l:start] ==# '['
       let l:start += 1
     endif
+  elseif &filetype ==# 'ledgbudget' && l:before =~# '\v^\s*[^;#[=[:space:]][^=]*$'
+        \ && l:before !~# '\v^\s*(goal|limit|track)\s'
+    " budget files: an account budget's key
+    let l:start = match(l:before, '\S')
+  elseif &filetype ==# 'ledgbudget' && l:before =~# '\v%(^|\s)%(-a|--account)\s+["'']?\S*$'
+    " budget files: the account of a tracker's query
+    let l:start = matchend(l:before, '\v.*%(^|\s)%(-a|--account)\s+["'']?')
   else
     return {}
   endif

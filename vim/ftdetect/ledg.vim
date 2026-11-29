@@ -20,6 +20,7 @@ augroup ledg
   " 'set filetype' rather than 'setf': these names also match the patterns above
   au BufNewFile,BufRead *.prices.ledg set filetype=ledg_price
   au BufNewFile,BufRead *.budgets.ledg set filetype=ledg_budget
+  au BufNewFile,BufRead *.budgets.ledg2 set filetype=ledgbudget
   au BufNewFile,BufRead .ledg2rc setf dosini
   if index(GetFiletypes(), 'json') >= 0
     au BufNewFile,BufRead *.config.ledg setf json

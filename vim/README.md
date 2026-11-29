@@ -25,7 +25,8 @@ This vim plugin includes filetypes for:
   - config files
     - \*.config.ledg
   - budget files
-    - \*.budgets.ledg
+    - \*.budgets.ledg2 (see docs/budgets.md), with account completion
+    - \*.budgets.ledg (ledg v1)
 
 And provides features:
 

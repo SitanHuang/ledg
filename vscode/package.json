@@ -35,6 +35,16 @@
         "configuration": "./language-configuration.json"
       },
       {
+        "id": "ledg-budget",
+        "aliases": [
+          "ledg budget"
+        ],
+        "extensions": [
+          ".budgets.ledg2"
+        ],
+        "configuration": "./language-configuration-budget.json"
+      },
+      {
         "id": "ini",
         "filenames": [
           ".ledg2rc"
@@ -49,6 +59,11 @@
         "embeddedLanguages": {
           "meta.embedded.json.ledg": "json"
         }
+      },
+      {
+        "language": "ledg-budget",
+        "scopeName": "source.ledg-budget",
+        "path": "./syntaxes/ledg-budget.tmLanguage.json"
       }
     ],
     "configuration": {
@@ -80,6 +95,11 @@
           "comments": "off",
           "strings": "off"
         },
+        "files.trimTrailingWhitespace": true
+      },
+      "[ledg-budget]": {
+        "editor.wordBasedSuggestions": "off",
+        "editor.suggest.insertMode": "replace",
         "files.trimTrailingWhitespace": true
       }
     },

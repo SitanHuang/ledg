@@ -56,7 +56,7 @@ async function startServer(): Promise<void> {
   // workspace is, as if the user ran `ledg` there.
   const serverOptions: ServerOptions = { command, args: ["lsp"], options: { cwd: workspaceFolder() } };
   const clientOptions: LanguageClientOptions = {
-    documentSelector: [{ scheme: "file", language: "ledg" }],
+    documentSelector: [{ scheme: "file", language: "ledg" }, { scheme: "file", language: "ledg-budget" }],
     initializationOptions: bookFile ? { bookFile } : {},
   };
 
@@ -88,7 +88,7 @@ async function restartServer(): Promise<void> {
 /** Shows the book of the active ledg document in the status bar. */
 async function refreshStatus(): Promise<void> {
   const document = vscode.window.activeTextEditor?.document;
-  if (!client || document?.languageId !== "ledg") {
+  if (!client || (document?.languageId !== "ledg" && document?.languageId !== "ledg-budget")) {
     statusItem.hide();
     return;
   }
