@@ -162,21 +162,25 @@ export abstract class ConfigurableCommand extends Command {
   }
 }
 
+/** The last --file, since the command itself takes the last one. */
 export function extractFileOpt(argv: readonly string[]): string | undefined {
+  let file: string | undefined;
   for (let i = 0, a; (a = argv[i++]) && a != "--";) {
     if (a == "--file" || a == "-F") {
-      return argv[i];
+      file = argv[i];
     } else if (a.startsWith("--file=")) {
-      return a.slice(7);
+      file = a.slice(7);
     }
   }
+  return file;
 }
 function extractNoConfig(argv: readonly string[]): boolean {
   let flag = false;
   for (let i = 0, a; (a = argv[i++]) && a != "--";) {
-    if (a == "--no-config" || a == "--no-config=true") {
+    // The same values as boolean options take
+    if (/^--no-config(=(true|1|yes|on))?$/i.test(a)) {
       flag = true;
-    } else if (a == '--no-config=false') {
+    } else if (/^--no-config=(false|0|no|off)$/i.test(a)) {
       flag = false; // overriding
     }
   }

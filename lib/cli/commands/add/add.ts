@@ -21,6 +21,7 @@ import { ExitCode } from "../../context.ts";
 import { LedgCommand } from "../ledg.ts";
 import { appendFileSync, statSync } from "fs";
 import { compareText } from "../../../core/utils/compareText.ts";
+import { isBudgetFile } from "../../../core/parsing/budget/budgetFileReader.ts";
 
 export class AddCommand extends LedgCommand {
 
@@ -85,6 +86,7 @@ export class AddCommand extends LedgCommand {
   private date2Val?: timestamp;
   private resolveVal = false;
   private pendingVal = false;
+  private clearedVal = false;
   private virtualVal = false;
 
   constructor() {
@@ -141,6 +143,7 @@ export class AddCommand extends LedgCommand {
     this.clearedOption.extractValue(opt, val, opt => {
       if (opt) {
         this.pendingVal = false;
+        this.clearedVal = true;
       }
     });
 
@@ -208,6 +211,9 @@ export class AddCommand extends LedgCommand {
     }
 
     const distFile = resolve(this.appendToVal ?? this.inputFile!);
+    if (isBudgetFile(distFile)) {
+      return new Error(`"${distFile}" is a budget file, which cannot hold transactions.`);
+    }
 
     if (!statSync(distFile, { throwIfNoEntry: false })?.isFile()) {
       const answer = await context.promptLine(`"${distFile}" is not a file. Continue? `);
@@ -217,6 +223,10 @@ export class AddCommand extends LedgCommand {
       }
     }
 
+    // --cleared also overrides "-m pending:true"
+    if (this.clearedVal) {
+      delete this.txnBuilder.metadata.pending;
+    }
     if (this.pendingVal) {
       this.txnBuilder.metadata.pending = true;
     }
@@ -234,6 +244,9 @@ export class AddCommand extends LedgCommand {
     const description = positionals[0].raw;
     if (/^(open|close|assert|event) /.test(description)) {
       return new Error(`Description "${description}" cannot start with the word "open", "close", "assert" or "event", since it would be parsed as a directive.`);
+    }
+    if (/^[!*] |^\d{1,2}:\d{2}/.test(description)) {
+      return new Error(`Description "${description}" cannot start with "! ", "* " or a time, since it would be parsed as part of the header.`);
     }
 
     const txnBuilder = this.txnBuilder
@@ -314,7 +327,8 @@ export class AddCommand extends LedgCommand {
 
       // Per spec, when user leaves empty, it is "". The amount may end in a
       // balance assertion, as in journal files: "<amount expr> =|== <balance>"
-      const amount = splitBalanceAssertion(lookahead ?? "");
+      // Tabs become spaces, since a tab would end the posting's amount field
+      const amount = splitBalanceAssertion((lookahead ?? "").replaceAll("\t", " "));
       if (amount instanceof Error) {
         return amount;
       }
