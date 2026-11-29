@@ -68,7 +68,7 @@ describe('openedAccounts', () => {
       '2024-01-02 close Asset.Cash',
       '2024-01-03 open house party',
       '  \tAsset.Cash',
-    ])).toEqual(['Asset.Cash', 'Asset.Bank', 'house']);
+    ])).toEqual(['Asset.Cash', 'Asset.Bank', 'house party']);
   });
 });
 

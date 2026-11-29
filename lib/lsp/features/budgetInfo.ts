@@ -178,7 +178,7 @@ function reportFor(budget: Budget, context: BudgetHoverContext): BudgetReport | 
 function describeBudget(report: BudgetReport, context: BudgetHoverContext): string[] {
   const { window } = report;
   const last = isUtcMidnight(window.to) ? window.to - DAY : window.to;
-  const days = Math.round((window.to - window.from) / DAY);
+  const days = Math.max(1, Math.round((window.to - window.from) / DAY));
   const daysToStart = Math.ceil((window.from - context.now) / DAY);
   const when = context.now < window.from ? `starts in ${daysToStart} ${daysToStart === 1 ? "day" : "days"}` :
     context.now >= window.to ? "ended" :

@@ -9,7 +9,7 @@ syn match ledgBudgetSection "\v^\s*\[[^\]]+\]" contains=ledgBudgetName
 syn match ledgBudgetName "\v[^\[\]]+" contained
 
 " Keys (later rules win, so settings and trackers come after accounts)
-syn match ledgBudgetAccount "\v^\s*[A-Za-z0-9][^=;#[:space:]]*\ze\s*\=" nextgroup=ledgBudgetEquals skipwhite
+syn match ledgBudgetAccount "\v^\s*[A-Za-z0-9]([^=;#]*[^=;#[:space:]])?\ze\s*\=" nextgroup=ledgBudgetEquals skipwhite
 syn match ledgBudgetSetting "\v\c^\s*(from|to|period|currency|options)\ze\s*\=" nextgroup=ledgBudgetEquals skipwhite
 syn match ledgBudgetTracker "\v\c^\s*(goal|limit|track)\s+" nextgroup=ledgBudgetTrackerName
 syn match ledgBudgetTrackerName "\v[^=]+\ze\=" contained nextgroup=ledgBudgetEquals

@@ -12,7 +12,7 @@ import { hasResult, timestamp } from "../core/types.ts";
 const DIRECTIVE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+(?:open|close|assert)\s+/;
 const ASSERT_PREFIX = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?(?:=\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)?\s+assert\s+/;
 const UUID_SUFFIX = /\s*(?:#[A-Za-z0-9]{8})?\s*$/;
-const OPEN_DIRECTIVE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+open\s+(\S+)/;
+const OPEN_DIRECTIVE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\s+open\s+(.*?)\s*(?:#[A-Za-z0-9]{8})?\s*$/;
 const TRANSACTION_HEADER = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?/;
 
 export interface AccountSpan {

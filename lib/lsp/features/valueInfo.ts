@@ -21,7 +21,7 @@ export interface ValueInfoContext {
  * Anything beyond a plain amount such as "10 USD" is worth resolving,
  * including an operator between two numbers, as in "1 + 2".
  */
-const EXPRESSION = /[()*/[\]]|\d\s*[+-]\s*[\d.]/;
+const EXPRESSION = /[()*/[\]]|\d\s*[+-]\s*[-\d.]/;
 
 /** Values are shown in full up to this many decimal places, then as fractions. */
 const EXACT_PRECISION = 10;
