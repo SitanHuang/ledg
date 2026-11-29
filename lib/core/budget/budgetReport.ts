@@ -5,6 +5,7 @@ import { Journal } from "../data/journal.ts";
 import { SourceDescriptor } from "../data/sourceDescriptor.ts";
 import { Rational } from "../math/rational.ts";
 import { QueryEngine } from "../reports/query/queryEngine.ts";
+import { QueryPolicy } from "../reports/query/queryPolicy.ts";
 import { ReportPolicy } from "../reports/reportPolicy.ts";
 import { isNone, timestamp } from "../types.ts";
 import { toUTCDateString } from "../utils/dateUtils.ts";
@@ -63,6 +64,8 @@ export interface BudgetReportOptions {
   readonly trackerPolicy: (index: number) => ReportPolicy | BudgetResolutionError;
   /** Also list the unbudgeted accounts under each budgeted account, and those in each tracker's sum. */
   readonly subaccounts?: boolean;
+  /** The command's filters, which every line must also pass. */
+  readonly commandFilters?: QueryPolicy;
 }
 
 const DAY = 86_400_000;
@@ -98,16 +101,17 @@ export function computeBudgetReport(
     if (policy instanceof BudgetResolutionError) return policy;
 
     const byAccount = new Map<Account, Rational>();
-    const used = sumPostings(journal, policy, window, tracker.currency, tracker.source, () => true,
+    const used = sumPostings(journal, policy, options.commandFilters, window, tracker.currency, tracker.source, () => true,
       options.subaccounts ? (posting, value) => {
         byAccount.set(posting.account, (byAccount.get(posting.account) ?? ZERO).plus(value));
       } : undefined);
     if (used instanceof BudgetResolutionError) return used;
 
-    // A balance projects from where it stood when the window began
+    // A balance projects from where it stood when the window began; only a
+    // running window is projected
     let baseline = ZERO;
-    if (policy.cumulative) {
-      const before = sumPostings(journal, policy, { from: window.from, to: window.from }, tracker.currency, tracker.source, () => true);
+    if (policy.cumulative && pace.started && !pace.ended) {
+      const before = sumPostings(journal, policy, options.commandFilters, { from: window.from, to: window.from }, tracker.currency, tracker.source, () => true);
       if (before instanceof BudgetResolutionError) return before;
       baseline = before.total;
     }
@@ -370,7 +374,7 @@ function accountRows(
     const wanted = new Set(list.map(node => node.id));
     // A missing price is reported at a line in this currency
     const source = list.find(node => node.own)?.own?.sources[0] ?? budget.source;
-    const sum = sumPostings(journal, options.accountPolicy, options.window, currency, source, (posting) => {
+    const sum = sumPostings(journal, options.accountPolicy, options.commandFilters, options.window, currency, source, (posting) => {
       return Account.splitIdentifier(posting.account.identifier).some((_, i, segments) =>
         wanted.has(segments.slice(0, i + 1).join(Account.DELIMITER)));
     }, (posting, value) => {
@@ -438,7 +442,7 @@ function accountRows(
   const visit = (node: Node) => {
     // Unlisted accounts show only what they used and where it is heading
     if (node.unlisted) {
-      if (node.used.isZero() && !node.children.some(child => !child.used.isZero())) return;
+      if (isZeroBranch(node)) return;
       rows.push(row("track", node.id, node.currency!, ZERO, ZERO, node.used, pace, {
         depth: node.depth, budgeted: false, account: node.account,
       }));
@@ -461,6 +465,7 @@ function accountRows(
 function sumPostings(
   journal: Journal,
   policy: ReportPolicy,
+  filters: QueryPolicy | undefined,
   window: BudgetWindow,
   currency: Currency,
   source: SourceDescriptor,
@@ -476,7 +481,8 @@ function sumPostings(
   let total = ZERO;
   let error: BudgetResolutionError | undefined;
 
-  QueryEngine.create(query).compile().executePostings(journal, (posting) => {
+  const executor = filters ? QueryEngine.and(query, filters) : QueryEngine.create(query).compile();
+  executor.executePostings(journal, (posting) => {
     if (!accept(posting)) return;
 
     // Converted at the primary date, as in other reports, whichever date is queried
@@ -578,6 +584,7 @@ export function reportBudget(
     accountPolicy,
     trackerPolicy: (index) => policies.trackers[index],
     subaccounts: request.subaccounts,
+    commandFilters: policies.commandFilters,
   });
 }
 
@@ -585,12 +592,14 @@ export interface BudgetPolicies {
   /** For account budgets, and as the base of every tracker. */
   readonly budget: ReportPolicy;
   readonly trackers: readonly ReportPolicy[];
+  /** The command's -m patterns and --real, --cleared and --pending, which every line must also pass. */
+  readonly commandFilters: QueryPolicy;
 }
 
 /**
  * Layers the query options of the command, the budget and each tracker. The
- * command's filters apply to every line: its -m patterns are combined with
- * those of the same name in the file, and its --date2 wins.
+ * command's filters apply to every line, on top of those in the file, and its
+ * --date2 wins.
  */
 export function resolveBudgetPolicies(
   budget: Budget,
@@ -619,22 +628,24 @@ export function resolveBudgetPolicies(
     trackers.push(policy);
   }
 
-  return { budget: budgetPolicy, trackers };
+  // Checked separately from each line's own options, so that both apply
+  const commandFilters = new QueryPolicy()
+    .withRealOnly(commandPolicy.realOnly)
+    .withClearedOnly(commandPolicy.clearedOnly)
+    .withPendingOnly(commandPolicy.pendingOnly)
+    .withUseDate(budgetPolicy.useDate);
+  commandFilters.modifiers = new Map(commandPolicy.modifiers);
+
+  return { budget: budgetPolicy, trackers, commandFilters };
 }
 
 function withCommandFilters(policy: ReportPolicy, command: ReportPolicy): ReportPolicy {
   const result = policy.copy();
-  for (const [name, query] of command.modifiers) {
-    const written = result.modifiers.get(name);
-    result.modifiers.set(name, written === undefined || written === query ? query : bothModifiers(written, query));
-  }
   if (command.useDate === "date2") result.useDate = "date2";
   return result;
 }
 
-/** A modifier query that needs both: two patterns, or absence if either asks for it. */
-function bothModifiers<T extends RegExp | false>(a: T, b: T): RegExp | false {
-  if (a === false || b === false) return false;
-  // Lookaheads from the start: both patterns must match somewhere
-  return new RegExp(`^(?=[\\s\\S]*?(?:${a.source}))(?=[\\s\\S]*?(?:${b.source}))`, a.flags.includes("i") || b.flags.includes("i") ? "i" : "");
+/** Whether an account and every account under it used nothing. */
+function isZeroBranch(node: Node): boolean {
+  return node.used.isZero() && node.children.every(isZeroBranch);
 }

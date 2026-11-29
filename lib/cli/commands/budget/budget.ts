@@ -243,7 +243,7 @@ export class BudgetCommand extends QueryCommand {
 
     for (const budget of budgets) {
       const dates = budget.period ?
-        `${describePeriod(budget)} from ${toUTCDateString(budget.from)}` + (budget.to ? ` to ${lastDay(budget.to)}` : "") :
+        `${describePeriod(budget)} from ${toUTCDateString(budget.from)}` + (budget.to !== undefined ? ` to ${lastDay(budget.to)}` : "") :
         `${toUTCDateString(budget.from)} to ${lastDay(budget.to!)}`;
 
       table.addRow([

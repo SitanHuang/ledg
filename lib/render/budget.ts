@@ -91,8 +91,9 @@ export class BudgetRenderer {
         sections.push({
           title,
           rows: rows.flatMap(row => {
-            // With --subaccounts, the accounts in the sum follow their tracker
-            const subaccounts = row.subaccounts ?? [];
+            // With --subaccounts, the accounts in the sum follow their tracker,
+            // one level below it, and are left out past --max-depth
+            const subaccounts = (row.subaccounts ?? []).filter(sub => sub.depth < this.options.maxDepth);
             return [
               // Yellow like the budgeted accounts
               { row, name: new Stylable(row.label).color("yellowBright") as Embeddable },

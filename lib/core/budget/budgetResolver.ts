@@ -264,7 +264,8 @@ export class BudgetResolver {
       };
     }
 
-    // TARGET | OPTIONS
+    // TARGET | OPTIONS, also when the whole value is quoted
+    value = unquote(value);
     const pipe = splitOutside(value, "|");
     const range = pipe ? value.substring(0, pipe[0]).trim() : value;
     const optionsText = pipe ? value.substring(pipe[1]).trim() : undefined;
@@ -279,7 +280,8 @@ export class BudgetResolver {
     const targetText = dots ? unquote(unquote(range).substring(dots[1]).trim()) : unquote(range);
 
     // A target that refers to other trackers is checked once they are all known
-    const refers = /\{[^{}]+\}/.test(targetText);
+    // Braces inside an amount literal, as in "[20 {USD}]", are its currency
+    const refers = /\{[^{}]+\}/.test(targetText.replace(/\[[^\]]*\]/g, ""));
     const target = refers ?
       { amount: Amount.ZERO, currency: defaultCurrency ?? NO_CURRENCY } :
       this.amount(targetText, source, defaultCurrency);
@@ -324,7 +326,14 @@ export class BudgetResolver {
       return new BudgetResolutionError(plainMessage(value), source);
     }
 
-    const entries = value.getEntries();
+    let amount = value;
+    let entries = amount.getEntries();
+    // Bare numbers are in the budget's currency, so they add to amounts in it
+    if (defaultCurrency && entries.length > 1 && entries.some(entry => entry.currency === NO_CURRENCY)) {
+      amount = Amount.create(entries.map(entry =>
+        entry.currency === NO_CURRENCY ? { currency: defaultCurrency, value: entry.value } : entry), text);
+      entries = amount.getEntries();
+    }
     if (entries.length > 1) {
       return new BudgetResolutionError(
         `"${text}" has more than one currency; a budget line has one.`,
@@ -345,11 +354,11 @@ export class BudgetResolver {
           source,
         );
       }
-      const amount = entry ? Amount.create([{ currency: defaultCurrency, value: entry.value }], text) : Amount.ZERO;
-      return { amount, currency: defaultCurrency };
+      const inBudgetCurrency = entry ? Amount.create([{ currency: defaultCurrency, value: entry.value }], text) : Amount.ZERO;
+      return { amount: inBudgetCurrency, currency: defaultCurrency };
     }
 
-    return { amount: value, currency: entry.currency };
+    return { amount, currency: entry.currency };
   }
 }
 
