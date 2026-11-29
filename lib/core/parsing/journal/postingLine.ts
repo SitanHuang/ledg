@@ -255,7 +255,8 @@ function findAssertionSeparator(text: string): AssertionSeparator | undefined | 
       continue;
     }
 
-    if (ch === '"' || ch === "'") {
+    // A quote inside a word, as in "Mom's Cash", does not start a string
+    if ((ch === '"' || ch === "'") && !isWordCharacter(text.charCodeAt(i - 1))) {
       quote = ch;
     } else if (ch === '[' && depth === 0 && text.startsWith("[=]", i) && startsToken(i) && endsToken(i + 3)) {
       return new PostingLineSyntaxError(
@@ -297,4 +298,8 @@ function trimmedRange(text: string, offset: number): [number, number] {
   const start = text.length - text.trimStart().length;
   const end = text.trimEnd().length;
   return end > start ? [offset + start, offset + end] : [offset + start, offset + start];
+}
+
+function isWordCharacter(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
 }

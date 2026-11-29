@@ -11,7 +11,7 @@ import { Journal } from "../data/journal.ts";
 import { TransactionStore } from "../data/transactionStore.ts";
 import { Rational } from "../math/rational.ts";
 import { AmountParseError } from "../parsing/parseErrors.ts";
-import { ValueExpressionParser } from "../parsing/valueExpressionParser.ts";
+import { endsWithSign, isSpace, ValueExpressionParser } from "../parsing/valueExpressionParser.ts";
 import { Maybe, Ok, isNone, isOk, isSome, timestamp, unwrap } from "../types.ts";
 import { CurrencyConversionService } from "../valuation/currencyConversionService.ts";
 import { CurrencyProvider } from "../valuation/currencyProvider.ts";
@@ -280,8 +280,10 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
         return new AmountParseError(`Missing quantity after currency in "${rateExpr}"`, rateExpr);
       }
 
-      if (cur2Id.endsWith("+") || cur2Id.endsWith("-")) {
-        // a sign at the end of <currency> belongs to the quantity, as in "$-5"
+      // a sign at the end of <currency> belongs to the quantity, as in "$-5";
+      // followed by a space, as in "A- 10", it is part of the currency
+      const signed = endsWithSign(cur2Id) && !isSpace(rateExpr.charCodeAt(cur2Id.length));
+      if (signed) {
         if (cur2Id.endsWith("-")) rest = "-" + rest;
         cur2Id = cur2Id.substring(0, cur2Id.length - 1);
       }

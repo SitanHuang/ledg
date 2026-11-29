@@ -74,7 +74,12 @@ export class ValueExpressionParser {
       !input.includes('[') &&
       !input.includes(']')
     ) {
-      return this.parseAmount(input, currencyProvider);
+      const amount = this.parseAmount(input, currencyProvider);
+      // If it is not an amount but has a "+" or "-" after the first character,
+      // it is an expression such as "1 + 2", which is evaluated below
+      if (!(amount instanceof AmountParseError) || (!input.includes('+', 1) && !input.includes('-', 1))) {
+        return amount;
+      }
     }
 
     try {
@@ -184,8 +189,10 @@ export class ValueExpressionParser {
           return new AmountParseError(`Missing quantity after currency in "${part}"`, input);
         }
 
-        if (currencyStr.endsWith("+") || currencyStr.endsWith("-")) {
-          // a sign at the end of <currency> belongs to the quantity, as in "$-5"
+        // a sign at the end of <currency> belongs to the quantity, as in "$-5";
+        // followed by a space, as in "A- 10", it is part of the currency
+        const signed = endsWithSign(currencyStr) && !isSpace(part.charCodeAt(currencyStr.length));
+        if (signed) {
           if (currencyStr.endsWith("-")) rest = "-" + rest;
           currencyStr = currencyStr.substring(0, currencyStr.length - 1);
         }
@@ -550,4 +557,13 @@ class Parser {
     }
     throw new ValueExpressionEvalError(`Unexpected token '${token.value}'`, this.input);
   }
+}
+/** Whether `text` ends with "+" or "-", by character code. */
+export function endsWithSign(text: string): boolean {
+  const last = text.charCodeAt(text.length - 1);
+  return last === 43 || last === 45;
+}
+
+export function isSpace(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13;
 }

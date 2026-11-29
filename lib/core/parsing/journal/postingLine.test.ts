@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePostingLine, PostingLine, PostingLineSyntaxError, splitBalanceAssertion } from './postingLine.ts';
+import { AssertDirectiveBody, parseAssertDirectiveBody, parsePostingLine, PostingLine, PostingLineSyntaxError, splitBalanceAssertion } from './postingLine.ts';
 
 function parse(line: string): PostingLine {
   const result = parsePostingLine(line);
@@ -148,5 +148,11 @@ describe('parsePostingLine', () => {
 
     expect(result).toBeInstanceOf(PostingLineSyntaxError);
     expect((result as Error).message).toBe(message);
+  });
+});
+
+describe('parseAssertDirectiveBody', () => {
+  it('reads an apostrophe inside an account as part of the account', () => {
+    expect((parseAssertDirectiveBody("Mom's Cash = 0") as AssertDirectiveBody).account).toBe("Mom's Cash");
   });
 });

@@ -30,6 +30,26 @@ describe('ValueExpressionParser -> parseAmount part', () => {
     expect(amount.sourceString).toBe(input);
   });
 
+  it('reads a sign after the currency as the quantity sign only without a space between', () => {
+    const value = (input: string) => (parser.parseAmount(input, currencyProvider) as Amount).getEntries()[0];
+    expect(value('$-5').currency.id).toBe('$');
+    expect(value('$-5').value.eq(-5)).toBe(true);
+    expect(value('A- 10').currency.id).toBe('A-');
+    expect(value('A- 10').value.eq(10)).toBe(true);
+    expect(value('$+5').currency.id).toBe('$');
+    expect(value('A+ 10').currency.id).toBe('A+');
+  });
+
+  it('rejects dividing a zero amount by zero', () => {
+    expect(parser.evaluateValueExpression('[0 EUR] / 0', currencyProvider)).toBeInstanceOf(Error);
+  });
+
+  it('evaluates a sum of plain numbers without brackets', () => {
+    const value = (input: string) => (parser.evaluateValueExpression(input, currencyProvider) as Amount).getEntries()[0].value;
+    expect(value('1 + 2').eq(3)).toBe(true);
+    expect(value('5 - 3').eq(2)).toBe(true);
+  });
+
   it('parses a single amount with currency first and quantity second', () => {
     const input = 'BTC-ABC -100';
     const result = parser.parseAmount(input, currencyProvider);

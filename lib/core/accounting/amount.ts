@@ -173,6 +173,9 @@ export class Amount {
    * Divides this Amount by a scalar divisor. Returns a new Amount.
    */
   public div(divisor: Rational): Amount {
+    // Rational.div also checks this, but a zero amount has no values, so it
+    // never calls it
+    if (divisor.isZero()) throw new Error("Division by zero");
     const result = new Map<string, { currency: Currency; value: Rational }>();
     for (const [curId, { currency, value }] of this.amounts) {
       const quotient = value.div(divisor);
