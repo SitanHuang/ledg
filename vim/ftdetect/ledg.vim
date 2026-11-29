@@ -17,8 +17,9 @@ endfunction
 augroup ledg
   au!
   au BufNewFile,BufRead *.ledg,*.ledg2 setf ledg
-  au BufNewFile,BufRead *.prices.ledg setf ledg_price
-  au BufNewFile,BufRead *.budgets.ledg setf ledg_budget
+  " 'set filetype' rather than 'setf': these names also match the patterns above
+  au BufNewFile,BufRead *.prices.ledg set filetype=ledg_price
+  au BufNewFile,BufRead *.budgets.ledg set filetype=ledg_budget
   au BufNewFile,BufRead .ledg2rc setf dosini
   if index(GetFiletypes(), 'json') >= 0
     au BufNewFile,BufRead *.config.ledg setf json
