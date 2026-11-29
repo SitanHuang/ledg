@@ -567,4 +567,4 @@ declare namespace sugar_gen_dts {
 
 }
 
-export default sugar_gen_dts;
+export default function sugar(): typeof sugar_gen_dts;

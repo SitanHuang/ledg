@@ -1,7 +1,7 @@
 import { Transaction } from "../../../core/accounting/transaction.ts";
 import { QueryEngine } from "../../../core/reports/query/queryEngine.ts";
-import { hasResult, isOk, Maybe, Ok, unwrapResult } from "../../../core/types.ts";
-import { parseSmartDate, toUTCDatetimeString } from "../../../core/utils/dateUtils.ts";
+import { hasResult, isOk, Maybe, Ok } from "../../../core/types.ts";
+import { beginningOf, toUTCDatetimeString } from "../../../core/utils/dateUtils.ts";
 import { ArgParseError, Positionals } from "../../argparse/argparse.ts";
 import { Option, OptionValue } from "../../argparse/option.ts";
 import { DEBUG } from "../../context.ts";
@@ -87,7 +87,7 @@ export class InfoCommand extends ValuationQueryCommand {
     if (!this._anyModUsed) {
       console.log(`No modifiers, querying from beginning of this month.\n`);
 
-      const thisMonthMidnight = unwrapResult(parseSmartDate('beginning of this month'));
+      const thisMonthMidnight = beginningOf('this month');
       policy.from = thisMonthMidnight;
     }
 

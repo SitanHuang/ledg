@@ -1,4 +1,4 @@
-import Sugar from "../../../external/sugar.js";
+import sugar from "../../../external/sugar.js";
 import { Result, timestamp } from "../types.ts";
 
 export class SmartDateParseError extends Error {
@@ -16,7 +16,13 @@ export function parseSmartDate(date: string): Result<timestamp> {
   //   return isoResult;
   // }
 
-  const result = Sugar.Date.create(date).getTime();
+  // ISO dates and times need no Sugar, which is slow to load
+  if (/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?$/.test(date)) {
+    const iso = parseStrictIsoUtc(date + "Z");
+    if (!isNaN(iso)) return iso;
+  }
+
+  const result = sugar().Date.create(date).getTime();
 
   if (isNaN(result)) {
     return new SmartDateParseError(`"${date}" cannot be parsed as a smart date.`);
@@ -155,21 +161,56 @@ export function differenceBetweenDates(
     y, m, w, d, h
   };
 }
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** The two-digit number at `i`, or -1 if either character is not a digit. */
+function twoDigits(text: string, i: number): number {
+  const a = text.charCodeAt(i) - 48, b = text.charCodeAt(i + 1) - 48;
+  return a < 0 || a > 9 || b < 0 || b > 9 ? -1 : a * 10 + b;
+}
+
 /**
- * Date.parse for "YYYY-MM-DD[THH:MM:SS]Z" that rejects impossible dates and
- * times, which Date.parse silently rolls over (Feb 30 to Mar 1).
+ * Date.parse for "YYYY-MM-DD[ HH:MM:SS][Z]" (or "T" before the time) that
+ * rejects impossible dates and times, which Date.parse silently rolls over
+ * (Feb 30 to Mar 1). Other text goes to Date.parse.
  */
 export function parseStrictIsoUtc(text: string): timestamp {
-  const written = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?Z?$/.exec(text);
-  if (!written) return Date.parse(text);
+  const length = text.length;
+  const zoned = text.charCodeAt(length - 1) === 90; // "Z"
+  const bare = zoned ? length - 1 : length;
+  if ((bare !== 10 && bare !== 19) || text.charCodeAt(4) !== 45 || text.charCodeAt(7) !== 45) {
+    return Date.parse(text);
+  }
 
-  // Parse as full ISO text: "YYYY-MM-DDZ" is not ISO, and Date.parse reads its
-  // year 0000 as 2000
-  const ts = Date.parse(`${written[1]}T${written[2] ?? "00:00:00"}Z`);
-  if (isNaN(ts)) return ts;
+  const century = twoDigits(text, 0), yy = twoDigits(text, 2);
+  const month = twoDigits(text, 5), day = twoDigits(text, 8);
+  if (century < 0 || yy < 0 || month < 1 || month > 12 || day < 1) return NaN;
 
-  const iso = new Date(ts).toISOString();
-  if (iso.slice(0, 10) !== written[1]) return NaN;
-  if (written[2] && iso.slice(11, 19) !== written[2]) return NaN;
-  return ts;
+  const year = century * 100 + yy;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  if (day > DAYS_IN_MONTH[month - 1] + (month === 2 && leap ? 1 : 0)) return NaN;
+
+  let hours = 0, minutes = 0, seconds = 0;
+  if (bare === 19) {
+    const separator = text.charCodeAt(10);
+    if ((separator !== 84 && separator !== 32) || text.charCodeAt(13) !== 58 || text.charCodeAt(16) !== 58) return NaN;
+    hours = twoDigits(text, 11); minutes = twoDigits(text, 14); seconds = twoDigits(text, 17);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59 || seconds < 0 || seconds > 59) return NaN;
+  }
+
+  const date = new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds));
+  // Date.UTC reads years 0 to 99 as 1900 to 1999
+  if (year < 100) date.setUTCFullYear(year);
+  return date.getTime();
+}
+
+/**
+ * Midnight UTC of the first day of this year, this month or next month, with
+ * the year and month taken from the local calendar. It replaces parsing
+ * "beginning of this year" and the like with Sugar.
+ */
+export function beginningOf(period: "this year" | "this month" | "next month"): timestamp {
+  const now = new Date();
+  const month = period === "this year" ? 0 : now.getMonth() + (period === "next month" ? 1 : 0);
+  return Date.UTC(now.getFullYear(), month, 1);
 }

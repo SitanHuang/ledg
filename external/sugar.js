@@ -1,5 +1,7 @@
-var Sugar;
-{
+// Loaded on first use, since evaluating Sugar takes tens of milliseconds
+let Sugar;
+export default function sugar() {
+  if (Sugar) return Sugar;
   let module = {
     exports: {}
   };
@@ -54,5 +56,5 @@ timeParse:"{day|weekday};{shift} {unit:5?} {weekday};{0?} {date}{1?} {2?} {month
 medium:"{d} {Month}, {yyyy}","long":"{d} {Month}, {yyyy} {H}:{mm}",full:"{Weekday}, {d} {Month}, {yyyy} {time}",stamp:"{Dow} {d} {Mon} {yyyy} {time}"});var Sa={"en-US":Ra,"en-GB":ka,"en-AU":ka,"en-CA":ba};(function(){function a(b){this.j={};this.add(b)}a.prototype={get:function(b,c){var d=this.j[b];!d&&Sa[b]?d=this.add(b,Sa[b]):!d&&b&&(d=this.j[b.slice(0,2)]);return d||!1===c?d:this.current},getAll:function(){return this.j},set:function(b){var c=this.get(b,!1);if(!c)throw new TypeError("Invalid Locale: "+
 b);return this.current=c},add:function(b,c){c?c.code=b:(c=b,b=c.code);var d=c.compiledFormats?c:Oa(c);this.j[b]=d;this.current||(this.current=d);return d},remove:function(b){this.current.code===b&&(this.current=this.get("en"));return delete this.j[b]}};ua=Oa(Ra);ia=new a(ua)})();(function(a,b){a.prototype.constructor=function(){return b.apply(this,arguments)}})(va,Ja)}).call(this);
 Sugar = module.exports;
+  return Sugar;
 }
-export default Sugar;

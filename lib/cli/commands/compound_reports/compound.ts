@@ -1,6 +1,6 @@
 import { CompoundReport } from "../../../core/reports/compoundReport.ts";
-import { hasResult, isOk, Maybe, Ok, unwrapResult } from "../../../core/types.ts";
-import { parseSmartDate } from "../../../core/utils/dateUtils.ts";
+import { hasResult, isOk, Maybe, Ok } from "../../../core/types.ts";
+import { beginningOf } from "../../../core/utils/dateUtils.ts";
 import { CompoundTreeRenderer } from "../../../render/compoundReport.ts";
 import { ArgParseError, Positionals } from "../../argparse/argparse.ts";
 import { Option, OptionValue } from "../../argparse/option.ts";
@@ -72,11 +72,11 @@ export abstract class CompoundReportCommand extends ReportCommand {
     super.build();
 
     this.fromOption.required = false;
-    this.fromOption.defaultValue = unwrapResult(parseSmartDate('beginning of this year'));
+    this.fromOption.defaultValue = beginningOf('this year');
     this.fromOption.defaultValueDisplay = "beginning of this year";
     this.toOption.required = false;
 
-    this.toOption.defaultValue = unwrapResult(parseSmartDate('beginning of next month'));
+    this.toOption.defaultValue = beginningOf('next month');
     this.toOption.defaultValueDisplay = 'beginning of next month';
 
     this.reportPolicy.withReportPeriodInterval(0, 1, 0);
