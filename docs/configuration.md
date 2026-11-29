@@ -20,7 +20,7 @@ append-to = inbox.ledg
 - Keys are long option names, without the `--`.
 - Values are plain text, or JSON in double quotes.
 - A `[command]` section applies only to that command, using its full name
-  (`incomestatement`, not `is`).
+  (`incomestatement` rather than `is`).
 - Comments start with `#`, `//` or `;`.
 
 ## Where ledg looks

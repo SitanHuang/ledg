@@ -40,9 +40,9 @@ language server for errors and hover. See [vim/README.md](../vim/README.md).
 
 ## Budget files
 
-Both plugins recognize [budget files](budgets.md) (`*.budgets.ledg2`): they
-highlight settings, trackers and accounts, and complete account names as keys
-and after `-a`. With the language server, settings, trackers and periods
+Both plugins recognize [budget files](budgets.md) (`*.budgets.ledg2`).
+Settings, trackers and accounts are highlighted, and account names are
+completed as keys and after `-a`. With the language server, settings, trackers and periods
 complete too, and hovering a budget's name, tracker or account shows how it
 stands in the current period.
 

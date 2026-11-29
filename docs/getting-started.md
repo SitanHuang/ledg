@@ -14,13 +14,13 @@ Its main features:
   only when displayed, or where you round them.
 - **Account life cycle.** An account must be opened before it is posted to,
   and can only be closed when its balance is zero. A misspelled account name
-  is an error, not a new account.
+  is reported as an error rather than opened as a new account.
 - **Balance assertions.** The balance from a statement, written in the
   journal, is checked every time the journal is read. A failed assertion
   shows the postings that make up the difference.
-- **Chronological processing.** Transactions are processed by date, not by
-  their position in the files, so a journal can be split across files by
-  year, account or trip.
+- **Chronological processing.** Transactions are processed by date rather than
+  by their position in the files, and so a journal can be split across files
+  by year, account or trip.
 - **Value expressions.** A posting can calculate its amount, as in
   `round([83.47 USD] * 1.2, 2)`.
 - **Multiple currencies**, with prices, and reports valued in any currency.
@@ -96,10 +96,10 @@ Each posting line is two spaces, a tab, the account, a tab and the amount.
 One posting of each transaction may leave the amount out, and ledg fills in
 the amount that balances the transaction.
 
-The last two entries are balance assertions: the card's balance after the
-payment is zero, and checking holds 2495.64 USD at the end of January. If
-either does not hold, ledg stops with an error that shows the expected and
-actual balances.
+The last two entries are balance assertions, which state that the card's
+balance after the payment is zero and that checking holds 2495.64 USD at the
+end of January. If either does not hold, ledg stops with an error that shows
+the expected and actual balances.
 
 ## Reports
 
@@ -159,8 +159,8 @@ ledg add --date 2024-02-01 "Coffee" exp.food "4.50 USD" liab.card
 
 ## Next steps
 
-- Learn the rest of the [journal format](journal.md): metadata, pending
-  transactions, auxiliary dates, currencies and includes.
+- Learn the rest of the [journal format](journal.md), such as metadata,
+  pending transactions, auxiliary dates, currencies and includes.
 - Read how [balance assertions](balance-assertions.md) are evaluated before
   reconciling your first statement.
 - See the [reports](reports.md) for periods, filters and valuation.

@@ -88,8 +88,8 @@ or `== <expected balance>`; see [Balance assertions](#balance-assertions).
 
 ## Amounts
 
-An amount is a number and a currency, in either order: `54.20 USD`,
-`USD 54.20`, `$ 3`. A currency is any run of characters other than digits,
+An amount is a number and a currency in either order, such as `54.20 USD`,
+`USD 54.20` or `$ 3`. A currency is any run of characters other than digits,
 whitespace and `, * . / @ :`. A number without a currency is in the default
 currency, `$` unless you change it with `--default-currency`.
 
@@ -117,12 +117,12 @@ amounts are written in brackets, and plain numbers are scalars:
 - `round(x, places)`, `floor(x, places)` and `ceil(x, places)` round an amount
   or a scalar to a number of decimal places (0 when left out).
 
-Adding a scalar to an amount is an error: write `[1.13 USD] + [1 USD]`, not
-`1.13 + [1 USD]`. An expression of scalars alone, such as `12 * 3.5`, is
+Adding a scalar to an amount is an error, and so `1.13 + [1 USD]` must be
+written as `[1.13 USD] + [1 USD]`. An expression of scalars alone, such as `12 * 3.5`, is
 evaluated as usual and needs no brackets. An expression that ends up as a
 scalar is an amount in the default currency.
 
-Numbers are exact: `[100 USD] / 3` is exactly one third of 100 USD, and three
+Numbers are exact. `[100 USD] / 3` is exactly one third of 100 USD, and three
 such postings add up to exactly `100 USD`. Hover over an expression in your
 editor to see its value.
 
@@ -147,8 +147,8 @@ The auxiliary date records a second date of the transaction, such as the
 date a card charge cleared. Reports use the primary date unless you pass
 `--date2`.
 
-Dates may have a time, in 24-hour form: `2024-01-20 19:30:00`. A date without
-a time is midnight.
+Dates may have a time in 24-hour form, as in `2024-01-20 19:30:00`. A date
+without a time is midnight.
 
 **Posting dates.** A posting can override its transaction's dates with a
 comment line right below it:

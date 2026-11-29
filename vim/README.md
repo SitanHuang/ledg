@@ -60,8 +60,8 @@ journal is opened and after every save. The last successfully loaded list is
 kept, so completion keeps working while the journal does not parse; accounts
 opened in the current buffer are offered before it is saved.
 
-The book is found the same way the CLI finds it: ledg runs in the directory
-of the nearest `.ledg2rc` above the file.
+The book is found the same way the CLI finds it, by running ledg in the
+directory of the nearest `.ledg2rc` above the file.
 
 Options:
 

@@ -38,12 +38,12 @@ checks the assertion afterwards:
   ⇥Asset.Checking⇥= 2495.64 USD
 ```
 
-ledg does not work out an amount from the assertion (what hledger calls a
-balance assignment): the left-out amount is always the one that balances the
+ledg does not work out an amount from the assertion as hledger does with
+balance assignments. The left-out amount is always the one that balances the
 transaction.
 
-`ledg add` accepts the same form: `ledg add "Card payment" liab.card
-"154.36 USD = 0 USD" assets.checking`.
+The same form is accepted by `ledg add`, as in `ledg add "Card payment"
+liab.card "154.36 USD = 0 USD" assets.checking`.
 
 ### As a directive
 
@@ -116,7 +116,7 @@ amount:
 - **No conversion.** Prices are not used.
 - **Pending postings** count like any other.
 - **Report options do not apply.** `--real`, `--cleared` and `--pending`
-  change reports, not assertions.
+  change reports only, and do not affect assertions.
 
 ## Which postings count
 
@@ -124,12 +124,12 @@ An assertion is checked at its position in the journal, which is its date and
 time. A posting counts toward it if it is:
 
 1. dated before the assertion, or
-2. at the same date and time, and read before it: earlier in the same file,
-   or in a file included earlier; or
+2. at the same date and time, and read before it, either earlier in the same
+   file or in a file included earlier; or
 3. in the same transaction, on the asserting line or above it.
 
-Apart from these ties, postings are counted by date, not by where they are
-written. A transaction dated before the assertion counts even when it is
+Apart from these ties, postings are counted by date rather than by where they
+are written. A transaction dated before the assertion counts even when it is
 written after it, or in another file; one dated after it never counts. If
 you add these entries to the end of the journal from
 [Getting started](getting-started.md), the assertion holds:
@@ -187,8 +187,8 @@ follows the rules above, and the postings of the closing transaction count:
   ⇥Asset.Savings
 ```
 
-The two balances are checked separately: an account with 1500 USD in real
-postings and -1500 USD in virtual ones has a total of zero, but cannot be
+The two balances are checked separately, and so an account with 1500 USD in
+real postings and -1500 USD in virtual ones has a total of zero but cannot be
 closed until both are zero.
 
 A posting into the account after the close, including one at the same instant
@@ -236,5 +236,5 @@ balance it is compared with. See [Editors](editors.md).
 - ledg allows several currencies in one assertion.
 - Assertions including subaccounts (`=*`, `==*`), assertions that ignore other
   currencies, and balance assignments are not supported.
-- The order is the same as hledger's: by date, then in the order read. ledg
+- Postings are ordered as in hledger, by date and then in the order read. ledg
   also orders by time, and checks posting dates and auxiliary dates.

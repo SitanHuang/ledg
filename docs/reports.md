@@ -85,15 +85,15 @@ match themselves. Escape a special character with `\`, as in
 
 Two prefixes switch to other kinds of matching:
 
-- `\v` makes the rest a regular expression: `\v^(?!Equity)` matches every
-  account not under `Equity`.
-- `!` matches the rest literally: `!Equity` matches `Equity` only.
+- `\v` makes the rest a regular expression, as in `\v^(?!Equity)`, which
+  matches every account not under `Equity`.
+- `!` matches the rest literally, as in `!Equity`, which matches `Equity` only.
 
 ## Dates
 
-`--from`, `--to` and other date options accept shorter and relative forms as
-well as `2024-01-31`: `2024-01`, `2024`, `jan 2024`, `today`, `last month`,
-`3 days ago`, `2024-01-15 10:00`. `--from` is inclusive and `--to` is
+`--from`, `--to` and other date options accept `2024-01-31` as well as shorter
+and relative forms such as `2024-01`, `2024`, `jan 2024`, `today`,
+`last month`, `3 days ago` and `2024-01-15 10:00`. `--from` is inclusive and `--to` is
 exclusive, so `-f 2024-01 -t 2024-02` is January.
 
 ## Periods
@@ -248,8 +248,8 @@ Lists [events](journal.md#events) and the time since each.
 
 ### budget
 
-Reports [budgets](budgets.md): what is used and left on each account budget
-and tracker, and, while a budget runs, the pace and projection.
+Reports [budgets](budgets.md). It shows what is used and left on each account
+budget and tracker and, while a budget runs, the pace and projection.
 
 ```sh
 ledg budget

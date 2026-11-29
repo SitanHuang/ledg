@@ -1,8 +1,9 @@
 # Budgets
 
 A budget sets amounts for accounts, and goals or limits for any query, over a
-range of dates. `ledg budget` measures the journal against it: what is used and
-left on each line, and, while the budget runs, the pace and a projection.
+range of dates. `ledg budget` measures the journal against it. It shows what is
+used and left on each line and, while the budget runs, the pace and a
+projection.
 
 - [A first budget](#a-first-budget)
 - [Budget files](#budget-files)
@@ -181,7 +182,7 @@ income and expenses together, as in the savings goal above.
 
 ## Currencies
 
-Each line of a budget has one currency: the currency of its amount, or the
+Each line of a budget is in one currency, taken from its amount, or from the
 budget's `currency` when the amount has none. In a budget with
 `currency = USD`, `[600 EUR]` makes a line in euros.
 
@@ -213,8 +214,9 @@ ledg budget [NAME...] [options]
 ```
 
 Without a name, `ledg budget` reports every budget that includes today (or
-`--at`), and says how many others there are; `--all` reports them too. A name picks budgets by their name, ignoring case: an exact match
-first, then names that start with it, then names that contain it.
+`--at`), and says how many others there are; `--all` reports them too. With a
+name, budgets are matched ignoring case, trying an exact match first, then names
+that start with it, then names that contain it.
 
 | option | effect |
 |---|---|
@@ -252,5 +254,5 @@ Colors follow the projection. A limit is green when heading to stay within the
 budget, yellow when heading up to 20% over, and red when
 heading further over or already over. A goal is green when heading to reach
 its target, yellow when heading for at least 80% of it, and red otherwise.
-In the first 5% of the time, projections are too early to go by: a line is
-cyan unless it is already over or reached.
+In the first 5% of the time, projections are too early to go by, and so a line
+is cyan unless it is already over or reached.
