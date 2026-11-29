@@ -312,3 +312,28 @@ describe('hoverBudget in another file', () => {
     expect(hoverIn('draft.budgets.ledg2')).toBeNull();
   });
 });
+
+describe('hoverBudget on a last period cut short', () => {
+  it('scales the amounts as the report does', async () => {
+    const lines = ['[Cut]', 'from = 2026-01-01', 'to = 2026-11-16', 'period = monthly', 'currency = USD', 'limit Dining = 300 | -a exp..dining'];
+    const journal = Journal.create();
+    const pipeline = DefaultTransactionPipeline.fromJournal(journal);
+    await new JournalReaderAdapter(InputStreamJournalReader.fromString(JOURNAL.join('\n')), pipeline, pipeline).promisifyAndBegin();
+    const definitions: BudgetDefinition[] = [];
+    await new BudgetFileReader({ filePath: 'cut.budgets.ledg2', text: lines.join('\n') })
+      .setOnBudget((d) => { definitions.push(d); return Ok; })
+      .promisifyAndBegin();
+    new BudgetProcessor(journal).processBudgets(definitions);
+
+    const value = hoverBudget(lines, 5, 8, {
+      journal,
+      amountDisplayPolicy: new AmountDisplayPolicy(journal.currencyProvider),
+      parseOptions: (base, text) => base.copy().withAccount(text.replace(/^-a /, '')) as ReportPolicy,
+      now: Date.parse('2026-11-10T00:00:00Z'),
+      path: 'cut.budgets.ledg2',
+    })?.contents.value;
+
+    // November runs to the 16th: half of the 300
+    expect(value).toContain('of `150.00 USD`');
+  });
+});

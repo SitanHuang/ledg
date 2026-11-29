@@ -94,19 +94,28 @@ export class Budget {
   }
 
   /**
-   * Length of the period that contains `from`, used to scale amounts. For a
-   * repeating budget, this is the whole period, even where `to` cuts the last
-   * one short.
+   * How many periods' worth of the amounts the dates [from, to) cover: 1 for
+   * a whole budget or period, 2 for two whole months of a monthly budget, and
+   * a fraction for part of one, such as a last period that `to` cuts short.
    */
-  nominalLength(from: timestamp): number {
+  share(from: timestamp, to: timestamp): number {
     if (!this.period) {
-      return this.to! - this.from;
+      return (to - from) / (this.to! - this.from);
     }
 
-    const periods = this.periods(from, true);
-    const found = periods.find(period => period.contains(from)) ??
-      (from < this.from ? periods[0] : periods[periods.length - 1]);
-    return found.to! - found.from!;
+    const periods = this.periods(to, true);
+    const length = (p: Period) => p.to! - p.from!;
+    let share = 0;
+
+    for (const period of periods) {
+      const overlap = Math.min(period.to!, to) - Math.max(period.from!, from);
+      if (overlap > 0) share += overlap / length(period);
+    }
+    // Before the first period, at the first period's length
+    if (from < this.from) {
+      share += (Math.min(this.from, to) - from) / length(periods[0]);
+    }
+    return share;
   }
 
   isActiveAt(at: timestamp): boolean {

@@ -164,7 +164,8 @@ function reportFor(budget: Budget, context: BudgetHoverContext): BudgetReport | 
   const report = reportBudget(context.journal, budget, {
     at: context.now,
     now: context.now,
-    prorate: false,
+    // A last period that "to" cuts short gets its share, as in the CLI
+    prorate: true,
     commandPolicy: new ReportPolicy(),
     parseOptions: context.parseOptions,
   });

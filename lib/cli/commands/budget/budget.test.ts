@@ -80,6 +80,30 @@ describe('reportBudget with budget query options', () => {
   const MONTHLY = ['[M]', 'from = 2020-01-01', 'period = monthly', 'currency = USD'];
   const lineOf = (error: unknown) => ((error as BudgetResolutionError).source as InputStreamSourceDescriptor).lineStart;
 
+  it('combines the command\'s -m with a tracker\'s of the same name', async () => {
+    const { journal, budget } = await load([
+      ...MONTHLY,
+      'limit Dining = 100 | -a exp.food.* -m desc:ramen|planned',
+    ].join('\n'));
+
+    expect(reportOf(journal, budget).trackers[0].used.toNumber()).toBe(50);
+    // both patterns must match: the command cannot widen the tracker's query
+    const planned = reportOf(journal, budget, { commandPolicy: new ReportPolicy().withModifier('description', /plan/i) });
+    expect(planned.trackers[0].used.toNumber()).toBe(20);
+    const neither = reportOf(journal, budget, { commandPolicy: new ReportPolicy().withModifier('description', /market/i) });
+    expect(neither.trackers[0].used.toNumber()).toBe(0);
+  });
+
+  it('reports the period that contains --from, or the end of --to', async () => {
+    const { journal, budget } = await load([...MONTHLY, 'Expense.Rent = 1000'].join('\n'));
+
+    expect(reportOf(journal, budget, { from: date('2020-05-10') }).window).toEqual({ from: date('2020-05-10'), to: date('2020-06-01') });
+    expect(reportOf(journal, budget, { to: date('2020-02-10') }).window).toEqual({ from: date('2020-02-01'), to: date('2020-02-10') });
+    // two whole months are twice the monthly amount
+    const two = reportOf(journal, budget, { from: date('2020-01-01'), to: date('2020-03-01') });
+    expect(two.accounts.find(row => row.label === 'Expense.Rent')!.target.toNumber()).toBe(2000);
+  });
+
   it('layers the options of the command, the budget and the tracker', async () => {
     const { journal, budget } = await load([
       ...MONTHLY,
@@ -174,10 +198,10 @@ describe('reportBudget with budget query options', () => {
 
     it('rejects an end before the start', async () => {
       const { journal, budget } = await load(TEXT);
-      for (const dates of [{ from: date('2020-03-10'), to: date('2020-03-10') }, { to: date('2020-02-01') }]) {
+      for (const dates of [{ from: date('2020-03-10'), to: date('2020-03-10') }, { from: date('2020-03-10'), to: date('2020-03-01') }]) {
         const result = request(journal, budget, dates);
         expect(result).toBeInstanceOf(Error);
-        expect((result as Error).message).toBe('The end date must be after the start date.');
+        expect((result as Error).message).toMatch(/^The end date must be after the start date \(budget "[^"]+"\)\.$/);
       }
     });
   });
@@ -393,7 +417,7 @@ describe.sequential('ledg budget', () => {
   it('rejects --to before --from', () => {
     const { status, stderr } = ledg(['food', '--from', '2020-03-20', '--to', '2020-03-10']);
     expect(status).toBe(1);
-    expect(stderr).toContain('The end date must be after the start date.');
+    expect(stderr).toMatch(/The end date must be after the start date \(budget "[^"]+"\)\./);
   });
 
   it('writes CSV without the bar column', () => {

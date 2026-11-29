@@ -86,7 +86,7 @@ export function computeBudgetReport(
   const pace = { elapsed, unitsLeft, started: now >= window.from, ended: now >= window.to };
 
   // Trackers: every sum first, since targets may refer to them
-  const sums: { used: Rational, cumulative: boolean }[] = [];
+  const sums: { used: Rational, cumulative: boolean, baseline: Rational }[] = [];
   for (let i = 0; i < budget.trackers.length; i++) {
     const tracker = budget.trackers[i];
     const policy = options.trackerPolicy(i);
@@ -94,13 +94,21 @@ export function computeBudgetReport(
 
     const used = sumPostings(journal, policy, window, tracker.currency, tracker.source, () => true);
     if (used instanceof BudgetResolutionError) return used;
-    sums.push({ used: used.total, cumulative: policy.cumulative });
+
+    // A balance projects from where it stood when the window began
+    let baseline = ZERO;
+    if (policy.cumulative) {
+      const before = sumPostings(journal, policy, { from: window.from, to: window.from }, tracker.currency, tracker.source, () => true);
+      if (before instanceof BudgetResolutionError) return before;
+      baseline = before.total;
+    }
+    sums.push({ used: used.total, cumulative: policy.cumulative, baseline });
   }
 
   const trackers: BudgetRow[] = [];
   for (let i = 0; i < budget.trackers.length; i++) {
     const tracker = budget.trackers[i];
-    const { used, cumulative } = sums[i];
+    const { used, cumulative, baseline } = sums[i];
     const start = valueIn(tracker.start, tracker.currency);
 
     let target: Rational;
@@ -117,7 +125,7 @@ export function computeBudgetReport(
       }
     }
 
-    trackers.push(row(tracker.kind, tracker.name, tracker.currency, start, target, used, pace, 0, true));
+    trackers.push(row(tracker.kind, tracker.name, tracker.currency, start, target, used, pace, { baseline }));
   }
 
   // Account budgets, as a tree
@@ -165,17 +173,16 @@ function row(
   target: Rational,
   used: Rational,
   pace: Pace,
-  depth: number,
-  budgeted: boolean,
-  account?: Account,
-  /** For parents: the total of their children's projections and their own pace. */
-  projectedOverride?: Rational,
+  extra: RowExtra = {},
 ): BudgetRow {
+  const { depth = 0, budgeted = true, account, projected: projectedOverride, baseline = ZERO } = extra;
+  const running = pace.started && !pace.ended && pace.elapsed > 0;
+  // At the current pace from where the line stood when the window began
+  const linear = () => baseline.plus(used.minus(baseline).div(Rational.fromNumber(pace.elapsed)));
+
   // A sum without a target only shows the sum, and where it is heading
   if (kind === "track") {
-    const projected = pace.started && !pace.ended && pace.elapsed > 0 ?
-      used.div(Rational.fromNumber(pace.elapsed)) :
-      undefined;
+    const projected = running ? linear() : undefined;
     return {
       kind, label, currency, start, target, used, ratio: NaN, remaining: ZERO, projected,
       status: "neutral", depth, account, budgeted,
@@ -190,10 +197,11 @@ function row(
 
   let projected: Rational | undefined;
   let perUnitLeft: Rational | undefined;
-  // A limit used exactly as budgeted is not projected
-  const settledAtTarget = kind === "limit" && remaining.isZero();
-  if (pace.started && !pace.ended && pace.elapsed > 0 && !settledAtTarget) {
-    projected = projectedOverride ?? start.plus(used.minus(start).div(Rational.fromNumber(pace.elapsed)));
+  // A limit used exactly as budgeted is not projected, unless it is a parent
+  // whose children head elsewhere
+  const settledAtTarget = kind === "limit" && remaining.isZero() && !projectedOverride;
+  if (running && !settledAtTarget) {
+    projected = projectedOverride ?? linear();
   }
   if (!pace.ended && pace.unitsLeft > 0) {
     // With less than one unit left, all that is left is for this unit
@@ -201,18 +209,29 @@ function row(
   }
 
   const projectedRatio = projected && !span.isZero() ? projected.minus(start).div(span).toNumber() : ratio;
-  const status = statusOf(kind, ratio, projectedRatio, pace);
+  const status = statusOf(kind, ratio, projectedRatio, pace, projected !== undefined);
 
   return { kind, label, currency, start, target, used, ratio, remaining, projected, perUnitLeft, status, depth, account, budgeted };
 }
 
-function statusOf(kind: TrackerKind, ratio: number, projectedRatio: number, pace: Pace): BudgetStatus {
+interface RowExtra {
+  /** Account rows: depth in the tree, and whether the row has its own budget. */
+  readonly depth?: number;
+  readonly budgeted?: boolean;
+  readonly account?: Account;
+  /** For parents: the total of their children's projections and their own pace. */
+  readonly projected?: Rational;
+  /** Where the line stood when the window began: 0 for a change, the balance for --cumulative. */
+  readonly baseline?: Rational;
+}
+
+function statusOf(kind: TrackerKind, ratio: number, projectedRatio: number, pace: Pace, projected: boolean): BudgetStatus {
   const settled = pace.ended || pace.elapsed >= MIN_ELAPSED_FOR_PACE;
 
   if (kind === "limit") {
     if (ratio > 1) return "bad";
     // Used exactly as budgeted, as with rent paid at the start of a month
-    if (ratio === 1) return "good";
+    if (ratio === 1 && !projected) return "good";
     if (!settled) return "neutral";
     const outlook = pace.ended ? ratio : projectedRatio;
     return outlook <= 1 ? "good" : outlook <= LIMIT_TOLERANCE ? "warn" : "bad";
@@ -233,6 +252,8 @@ interface Node {
   readonly children: Node[];
   budget: Rational;
   used: Rational;
+  /** Used by postings to the account itself, or to unlisted accounts under it. */
+  ownUsed: Rational;
 }
 
 function accountRows(
@@ -253,7 +274,7 @@ function accountRows(
     if (node) return node;
 
     const segments = Account.splitIdentifier(id);
-    node = { id, depth: segments.length - 1, children: [], budget: ZERO, used: ZERO };
+    node = { id, depth: segments.length - 1, children: [], budget: ZERO, used: ZERO, ownUsed: ZERO };
     nodes.set(id, node);
 
     if (segments.length > 1) {
@@ -321,15 +342,22 @@ function accountRows(
 
   for (const [currency, list] of byCurrency) {
     const wanted = new Set(list.map(node => node.id));
-    const sum = sumPostings(journal, options.accountPolicy, options.window, currency, budget.source, (posting) => {
+    // A missing price is reported at a line in this currency
+    const source = list.find(node => node.own)?.own?.sources[0] ?? budget.source;
+    const sum = sumPostings(journal, options.accountPolicy, options.window, currency, source, (posting) => {
       return Account.splitIdentifier(posting.account.identifier).some((_, i, segments) =>
         wanted.has(segments.slice(0, i + 1).join(Account.DELIMITER)));
     }, (posting, value) => {
       const segments = Account.splitIdentifier(posting.account.identifier);
+      let deepest: Node | undefined;
       for (let i = 0; i < segments.length; i++) {
         const node = nodes.get(segments.slice(0, i + 1).join(Account.DELIMITER));
-        if (node && node.currency === currency) node.used = node.used.plus(value);
+        if (!node) continue;
+        deepest = node;
+        if (node.currency === currency) node.used = node.used.plus(value);
       }
+      // Postings to an account itself, or to unlisted accounts under it
+      if (deepest?.currency === currency) deepest.ownUsed = deepest.ownUsed.plus(value);
     });
     if (sum instanceof BudgetResolutionError) return sum;
   }
@@ -347,14 +375,12 @@ function accountRows(
       }
 
       let children = ZERO;
-      let childrenUsed = ZERO;
       for (const child of node.children) {
         const projected = project(child);
         children = children.plus(convert(journal, projected, child.currency!, node.currency!, valuationDate) ?? projected);
-        childrenUsed = childrenUsed.plus(convert(journal, child.used, child.currency!, node.currency!, valuationDate) ?? child.used);
       }
 
-      const total = children.plus(node.used.minus(childrenUsed).div(elapsed));
+      const total = children.plus(node.ownUsed.div(elapsed));
       projections.set(node, total);
       return total;
     };
@@ -364,8 +390,9 @@ function accountRows(
   // Tree order: parents first, children by name
   const rows: BudgetRow[] = [];
   const visit = (node: Node) => {
-    rows.push(row("limit", node.id, node.currency!, ZERO, node.budget, node.used, pace, node.depth, !!node.own, node.account,
-      projections.get(node)));
+    rows.push(row("limit", node.id, node.currency!, ZERO, node.budget, node.used, pace, {
+      depth: node.depth, budgeted: !!node.own, account: node.account, projected: projections.get(node),
+    }));
     [...node.children].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
   };
   [...roots].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
@@ -469,24 +496,23 @@ export function reportBudget(
   budget: Budget,
   request: BudgetReportRequest,
 ): BudgetReport | BudgetResolutionError | Error {
-  const window = budget.windowAt(request.at);
+  // The period that contains --from, or the end of --to, or --at
+  const anchor = request.from ?? (request.to !== undefined ? request.to - 1 : request.at);
+  const window = budget.windowAt(anchor);
   const from = request.from ?? window.from;
   const to = request.to ?? window.to;
   if (to <= from) {
-    return new Error("The end date must be after the start date.");
+    return new Error(`The end date must be after the start date (budget "${budget.name}").`);
   }
 
-  // Custom dates, or a last period that "to" cuts short, get a share of the amounts
-  const custom = from !== window.from || to !== window.to;
-  const truncated = !!budget.period && window.to - window.from < budget.nominalLength(window.from);
-  const scale = (custom || truncated) && request.prorate ? (to - from) / budget.nominalLength(from) : 1;
+  // Custom dates, or a last period that "to" cuts short, get their share of
+  // the amounts, counted in periods
+  const scale = request.prorate ? budget.share(from, to) : 1;
 
-  const budgetPolicy = budget.options ? request.parseOptions(request.commandPolicy, budget.options.text) : request.commandPolicy;
-  if (budgetPolicy instanceof Error) {
-    return new BudgetResolutionError(`Invalid options: ${budgetPolicy.message}`, budget.options!.source);
-  }
+  const policies = resolveBudgetPolicies(budget, request.commandPolicy, request.parseOptions);
+  if (policies instanceof BudgetResolutionError) return policies;
 
-  const accountPolicy = budgetPolicy.copy();
+  const accountPolicy = policies.budget.copy();
   accountPolicy.accountGlob = undefined;
 
   return computeBudgetReport(journal, budget, {
@@ -494,19 +520,64 @@ export function reportBudget(
     scale,
     now: request.now,
     accountPolicy,
-    trackerPolicy: (index) => {
-      const tracker = budget.trackers[index];
-      const policy = tracker.options ? request.parseOptions(budgetPolicy, tracker.options.text) : budgetPolicy;
-      if (policy instanceof Error) {
-        return new BudgetResolutionError(`Invalid options for "${tracker.name}": ${policy.message}`, tracker.source);
-      }
-      if (!policy.accountGlob) {
-        return new BudgetResolutionError(
-          `Tracker "${tracker.name}" needs accounts to sum, as in "${tracker.kind} ${tracker.name} = … | -a expense.*".`,
-          tracker.source,
-        );
-      }
-      return policy;
-    },
+    trackerPolicy: (index) => policies.trackers[index],
   });
+}
+
+export interface BudgetPolicies {
+  /** For account budgets, and as the base of every tracker. */
+  readonly budget: ReportPolicy;
+  readonly trackers: readonly ReportPolicy[];
+}
+
+/**
+ * Layers the query options of the command, the budget and each tracker. The
+ * command's filters apply to every line: its -m patterns are combined with
+ * those of the same name in the file, and its --date2 wins.
+ */
+export function resolveBudgetPolicies(
+  budget: Budget,
+  commandPolicy: ReportPolicy,
+  parseOptions: BudgetOptionsParser,
+): BudgetPolicies | BudgetResolutionError {
+  let budgetPolicy = budget.options ? parseOptions(commandPolicy, budget.options.text) : commandPolicy.copy();
+  if (budgetPolicy instanceof Error) {
+    return new BudgetResolutionError(`Invalid options: ${budgetPolicy.message}`, budget.options!.source);
+  }
+  budgetPolicy = withCommandFilters(budgetPolicy, commandPolicy);
+
+  const trackers: ReportPolicy[] = [];
+  for (const tracker of budget.trackers) {
+    let policy = tracker.options ? parseOptions(budgetPolicy, tracker.options.text) : budgetPolicy.copy();
+    if (policy instanceof Error) {
+      return new BudgetResolutionError(`Invalid options for "${tracker.name}": ${policy.message}`, tracker.source);
+    }
+    if (!policy.accountGlob) {
+      return new BudgetResolutionError(
+        `Tracker "${tracker.name}" needs accounts to sum, as in "${tracker.kind} ${tracker.name} = … | -a expense.*".`,
+        tracker.source,
+      );
+    }
+    policy = withCommandFilters(policy, commandPolicy);
+    trackers.push(policy);
+  }
+
+  return { budget: budgetPolicy, trackers };
+}
+
+function withCommandFilters(policy: ReportPolicy, command: ReportPolicy): ReportPolicy {
+  const result = policy.copy();
+  for (const [name, query] of command.modifiers) {
+    const written = result.modifiers.get(name);
+    result.modifiers.set(name, written === undefined || written === query ? query : bothModifiers(written, query));
+  }
+  if (command.useDate === "date2") result.useDate = "date2";
+  return result;
+}
+
+/** A modifier query that needs both: two patterns, or absence if either asks for it. */
+function bothModifiers<T extends RegExp | false>(a: T, b: T): RegExp | false {
+  if (a === false || b === false) return false;
+  // Lookaheads from the start: both patterns must match somewhere
+  return new RegExp(`^(?=[\\s\\S]*?(?:${a.source}))(?=[\\s\\S]*?(?:${b.source}))`, a.flags.includes("i") || b.flags.includes("i") ? "i" : "");
 }

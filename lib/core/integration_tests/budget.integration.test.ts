@@ -779,15 +779,15 @@ describe.sequential('Integration: budget reports', () => {
         expect(row.target.toNumber()).toBe(300);
         expect(row.ratio).toBeCloseTo(0.25);
         expect(row.remaining.toNumber()).toBe(150);
-        // 50 of 200 after half the window: heading for 100 of 200
-        expect(row.projected!.toNumber()).toBe(200);
-        expect(row.status).toBe('bad');
+        // a change projects from 0: 150 after half the window heads for 300
+        expect(row.projected!.toNumber()).toBe(300);
+        expect(row.status).toBe('good');
       });
 
-      it('measures a projection from START to TARGET', async () => {
-        // 90 of 200 after half the window: heading for 180 of 200
-        const row = await statusOf('goal', '100..300', 190, 50);
+      it('projects a change from 0, whatever START is', async () => {
+        const row = await statusOf('goal', '100..300', 140, 50);
         expect(row.projected!.toNumber()).toBe(280);
+        // 180 of 200: short of the target, but within 80%
         expect(row.status).toBe('warn');
       });
     });
@@ -1138,5 +1138,63 @@ describe.sequential('Integration: budget reports', () => {
       const error = new BudgetResolutionError('Nope.', budget.trackers[0].source);
       expect(compute(journal, budget, { trackerPolicy: () => error })).toBe(error);
     });
+  });
+  describe('projections from the start of the window', () => {
+    it('projects a balance from where it stood when the window began', async () => {
+      const { journal, budget } = await load(
+        spend('2026-01-10', 'Asset.Savings', '2000 USD'),
+        '[S]\nfrom = 2026-03-01\nto = 2026-06-09\ncurrency = USD\ngoal Fund = 3000\ntrack Balance = -a x',
+      );
+      const [fund, balance] = reportOf(journal, budget, { account: 'asset.savings', policy: p => p.withCumulative(true) }).trackers;
+
+      // nothing saved in the window: heading for 2000, not twice that
+      expect(fund.used.toNumber()).toBe(2000);
+      expect(fund.projected!.toNumber()).toBe(2000);
+      expect(fund.status).toBe('bad');
+      expect(balance.projected!.toNumber()).toBe(2000);
+    });
+
+    it('projects a loan paid down in the window from its balance at the start', async () => {
+      const { journal, budget } = await load(
+        [...spend('2026-01-10', 'Liability.Loan', '-5000 USD'), ...spend('2026-03-11', 'Liability.Loan', '1000 USD')],
+        '[S]\nfrom = 2026-03-01\nto = 2026-06-09\ncurrency = USD\ngoal Loan = -5000..0',
+      );
+      const [loan] = reportOf(journal, budget, { account: 'liability.loan', policy: p => p.withCumulative(true) }).trackers;
+      expect(loan.used.toNumber()).toBe(-4000);
+      expect(loan.projected!.toNumber()).toBe(-3000);
+    });
+  });
+
+  describe('parent projections', () => {
+    it('projects a parent at its budget from its children, which head over', async () => {
+      const { journal, budget } = await load(
+        [...spend('2026-03-02', 'Expense.Food.Groceries', '50 USD'), ...spend('2026-03-02', 'Expense.Food.Dining', '150 USD')],
+        '[S]\nfrom = 2026-03-01\nto = 2026-06-09\ncurrency = USD\nExpense.Food.Groceries = 100\nExpense.Food.Dining = 100',
+      );
+      const food = reportOf(journal, budget).accounts.find(row => row.label === 'Expense.Food')!;
+      expect(food.ratio).toBe(1);
+      expect(food.projected!.toNumber()).toBe(400);
+      expect(food.status).toBe('bad');
+    });
+
+    it('does not count a change in exchange rates as a parent\'s own pace', async () => {
+      const { journal, budget } = await load(
+        ['P 2026-01-01 EUR 1.1 USD', 'P 2026-03-20 EUR 1.2 USD', ...spend('2026-03-05', 'Expense.Travel', '100 EUR')],
+        '[S]\nfrom = 2026-03-01\nto = 2026-06-09\ncurrency = USD\nExpense.Travel = [500 EUR]\nExpense.Housing = 100',
+      );
+      const expense = reportOf(journal, budget).accounts.find(row => row.label === 'Expense')!;
+      // Travel heads for 200 EUR, 240 USD at the end of the window; Housing for 0
+      expect(expense.projected!.toNumber()).toBeCloseTo(240);
+    });
+  });
+
+  it('reports a missing price for an account budget at its line', async () => {
+    const { journal, budget } = await load(
+      spend('2026-03-02', 'Expense.Food.Groceries', '50 USD'),
+      '[S]\nfrom = 2026-03-01\nto = 2026-06-09\ncurrency = USD\nExpense.Food.Groceries = [100 GBP]',
+    );
+    const error = compute(journal, budget);
+    expect(error).toBeInstanceOf(BudgetResolutionError);
+    expect(lineOf(error as BudgetResolutionError)).toBe(4);
   });
 });
