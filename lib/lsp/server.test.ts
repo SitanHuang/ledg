@@ -212,6 +212,14 @@ describe('LedgLanguageServer', () => {
     await cleared;
   });
 
+  it('ignores documents that are not files', async () => {
+    client.notify('textDocument/didOpen', { textDocument: { uri: 'untitled:Untitled-1', languageId: 'ledg', version: 1, text: '2024-01-01 x' } });
+    const hover = await client.request('textDocument/hover', {
+      textDocument: { uri: 'untitled:Untitled-1' }, position: { line: 0, character: 1 },
+    });
+    expect(hover).toBeNull();
+  });
+
   it("goes to an account's open directive", async () => {
     const locations = await client.request<Location[]>('textDocument/definition', {
       textDocument: { uri: pathToUri(JAN) }, position: { line: 2, character: 4 },

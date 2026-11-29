@@ -109,13 +109,13 @@ export class LedgLanguageServer {
       .onNotification("exit", () => this.options.input.destroy())
       .onNotification<DidOpenTextDocumentParams>("textDocument/didOpen", ({ textDocument }) => {
         const document = this.documents.open(textDocument.uri, textDocument.version, textDocument.text);
-        this.scheduleReload(this.bookOf(document), 0);
+        if (document) this.scheduleReload(this.bookOf(document), 0);
       })
       .onNotification<DidChangeTextDocumentParams>("textDocument/didChange", ({ textDocument, contentChanges }) => {
         const text = contentChanges.at(-1)?.text;
         if (text === undefined) return;
         const document = this.documents.open(textDocument.uri, textDocument.version, text);
-        this.scheduleReload(this.bookOf(document), this.options.reloadDelayMs ?? 300);
+        if (document) this.scheduleReload(this.bookOf(document), this.options.reloadDelayMs ?? 300);
       })
       .onNotification<DidSaveTextDocumentParams>("textDocument/didSave", ({ textDocument }) => {
         const document = this.documents.get(textDocument.uri);
