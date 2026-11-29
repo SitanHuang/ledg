@@ -1,4 +1,5 @@
 import { Transaction } from "../../../core/accounting/transaction.ts";
+import { Rational } from "../../../core/math/rational.ts";
 import { QueryEngine } from "../../../core/reports/query/queryEngine.ts";
 import { SerializationOptions, serializeTransaction, serializeTransactionDate } from "../../../core/serialize/transaction.ts";
 import { hasResult, isOk, Maybe, Ok } from "../../../core/types.ts";
@@ -147,7 +148,7 @@ export class PrintCommand extends QueryCommand {
           useGrouping: 0,
           groupSeparator: '',
           decimalSeparator: '.',
-          displayPrecision: 10,
+          displayPrecision: exactDecimalPlaces(record.rate),
           showPlus: false,
         }).padStart(20, ' ')} ${record.to.id}`)
       }
@@ -164,4 +165,16 @@ export class PrintCommand extends QueryCommand {
 
     return Ok;
   }
+}
+/**
+ * The number of decimal places, at least 2, that writes `rate` exactly, so
+ * that printed prices read back the same. A rate whose decimals repeat, such
+ * as 1/3, gets 20.
+ */
+function exactDecimalPlaces(rate: Rational): number {
+  let denominator = rate.denominator;
+  let twos = 0, fives = 0;
+  while (denominator % 2n === 0n) { denominator /= 2n; twos++; }
+  while (denominator % 5n === 0n) { denominator /= 5n; fives++; }
+  return denominator === 1n ? Math.max(twos, fives, 2) : 20;
 }

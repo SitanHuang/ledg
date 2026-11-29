@@ -161,7 +161,7 @@ export function serializeTransaction(
 
     const amountText = useSourceText && posting.amount.sourceString !== undefined ?
       posting.amount.sourceString :
-      posting.amount.toString(amountFormat);
+      (posting.amount.toString(amountFormat) || "0");
 
     builder.push(amountText);
 
@@ -269,7 +269,11 @@ export function serializeModifiers(
 
       // eslint-disable-next-line no-fallthrough
       case "virt":
-        continue;
+        // "event" and "pending", which fall through to here, are skipped, as is
+        // a posting's "virt", which its brackets already show. A transaction
+        // keeps its own "virt".
+        if (parent || key !== "virt") continue;
+        break;
     }
 
     if (parent && parent.metadata[key] === meta[key]) {

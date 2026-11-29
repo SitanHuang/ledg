@@ -96,9 +96,9 @@ describe.sequential('Serialization', () => {
       '',
       '2040-01-01=2060-02-02 00:00:01 stuff2 #ffdda1z3',
       '  ; test:"posting"',
-      '  asdf\t[Equity.Opening:Balance]\t', // NONE = empty string
+      '  asdf\t[Equity.Opening:Balance]\t0', // zero, so that it is not read as a missing amount
       '  ; 2040-01-02',
-      '  \tEquity.Opening:Balance\t', // NONE = empty string
+      '  \tEquity.Opening:Balance\t0',
       '  ; 2040-01-02=2040-02-03',
       '',
       '2050-01-01 close Asset.Checking.BoA #ffddaaz4',
@@ -124,10 +124,10 @@ describe.sequential('Serialization', () => {
       '',
       '2040-01-01=2060-02-02 00:00:01 stuff2 #ffdda1z3',
       '  ; test:"posting"',
-      '  [Equity:Opening.Balance]                     ', // NONE = empty string
+      '  [Equity:Opening.Balance]                     0',
       '  ; asdf',
       '  ; 2040-01-02',
-      '  Equity:Opening.Balance                       ', // NONE = empty string
+      '  Equity:Opening.Balance                       0',
       '  ; 2040-01-02=2040-02-03',
       '',
       '2050-01-01 close Asset:Checking:BoA #ffddaaz4',
