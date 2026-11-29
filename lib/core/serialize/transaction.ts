@@ -91,10 +91,16 @@ export function serializeTransaction(
     amountFormat = defaultAmountFormat;
   }
 
-  builder.push(serializeTransactionDate(txn.date));
+  // A description such as "12:30 lunch" right after the date would be parsed
+  // as a time, and so the date before it is written with its time
+  const timeFirst = !ledgerCompatible && txn.metadata.pending !== true && !eventInHeader(txn) &&
+    !txn.accountOpened && !txn.accountClosed && !txn.balanceAssertion && startsWithTime(txn.description);
+  const hasDate2 = txn.date2 !== txn.date;
 
-  if (txn.date2 !== txn.date) {
-    builder.push('=', serializeTransactionDate(txn.date2));
+  builder.push(timeFirst && !hasDate2 ? toUTCDatetimeString(new Date(txn.date)) : serializeTransactionDate(txn.date));
+
+  if (hasDate2) {
+    builder.push('=', timeFirst ? toUTCDatetimeString(new Date(txn.date2)) : serializeTransactionDate(txn.date2));
   }
 
   if (txn.metadata.pending === true) {
@@ -241,6 +247,12 @@ function sanitizeAccount(acc: Account | string, opts: SerializationOptions) {
     acc instanceof Account ? acc.identifier : acc;
 }
 
+function startsWithTime(text: string): boolean {
+  const isDigit = (code: number) => code >= 48 && code <= 57;
+  return isDigit(text.charCodeAt(0)) &&
+    (text.charCodeAt(1) === 58 || (isDigit(text.charCodeAt(1)) && text.charCodeAt(2) === 58));
+}
+
 export function serializeTransactionDate(ts: timestamp) {
   const date = new Date(ts);
 
@@ -271,6 +283,10 @@ export function serializeModifiers(
         if (parent && parent.metadata.pending && meta.pending === false) {
           break; // need to explicitly serialize "pending: false" to override
         }
+        // A transaction's explicit "pending: false" is kept, since filters can tell it apart from an unset status
+        if (!parent && meta.pending === false) {
+          break;
+        }
 
       // eslint-disable-next-line no-fallthrough
       case "virt":
@@ -297,5 +313,6 @@ export function serializeModifiers(
 function eventInHeader(txn: Transaction): boolean {
   const event = txn.metadata.event;
   return typeof event === "string" && event.length > 0 && !event.includes(" ") && !event.includes("\t") &&
+    !event.includes("\n") && !event.includes("\r") &&
     !txn.accountOpened && !txn.accountClosed && !txn.balanceAssertion;
 }
