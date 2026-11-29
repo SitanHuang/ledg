@@ -266,7 +266,7 @@ export class BudgetCommand extends QueryCommand {
       if (!isOk(read)) return read;
     }
 
-    const processed = new BudgetProcessor(journal).processBudgets(definitions);
+    const processed = new BudgetProcessor(journal, BudgetQueryCommand.apply).processBudgets(definitions);
     return processed instanceof BudgetResolutionError ? locateBudgetError(processed) : Ok;
   }
 }

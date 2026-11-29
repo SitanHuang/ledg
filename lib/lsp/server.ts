@@ -218,7 +218,7 @@ export class LedgLanguageServer {
     const rootPath = this.bookOverride ?? this.options.resolveBook(document.path);
     let book = this.books.get(rootPath);
     if (!book) {
-      book = new Book(rootPath, this.documents, this.options.createJournal);
+      book = new Book(rootPath, this.documents, this.options.createJournal, this.options.parseBudgetOptions);
       this.books.set(rootPath, book);
     }
     return book;

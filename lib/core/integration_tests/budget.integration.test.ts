@@ -315,6 +315,32 @@ describe.sequential('Integration: budgets', () => {
       expect([budget.trackers, budget.accounts, budget.currency, budget.period]).toEqual([[], [], undefined, undefined]);
     });
 
+    it('checks query options when given a parser, at their lines', async () => {
+      const journal = Journal.create();
+      const pipeline = DefaultTransactionPipeline.fromJournal(journal);
+      await new JournalReaderAdapter(InputStreamJournalReader.fromString(JOURNAL.join('\n')), pipeline, pipeline).promisifyAndBegin();
+
+      const definitions: BudgetDefinition[] = [];
+      await new BudgetFileReader({
+        filePath: 'o.budgets.ledg2',
+        text: '[B]\nperiod = monthly\nfrom = 2026-01-01\ncurrency = USD\nlimit Ok = 5 | -a exp.*\nlimit Bad = 5 | -a exp.* --bogus\nlimit None = 5 | --invert',
+      }).setOnBudget((d) => { definitions.push(d); return Ok; }).promisifyAndBegin();
+
+      const parse = (base: ReportPolicy, text: string) => {
+        if (text.includes('--bogus')) return new Error('Unknown option --bogus.');
+        const account = /-a (\S+)/.exec(text);
+        return account ? base.copy().withAccount(account[1]) : base.copy();
+      };
+
+      const bad = new BudgetProcessor(journal, parse).processBudgets(definitions);
+      expect(bad).toBeInstanceOf(BudgetResolutionError);
+      expect((bad as Error).message).toBe('Invalid options for "Bad": Unknown option --bogus.');
+      expect(((bad as BudgetResolutionError).source as InputStreamSourceDescriptor).lineStart).toBe(5);
+
+      const none = new BudgetProcessor(Journal.create(), parse).processBudgets([{ ...definitions[0], entries: definitions[0].entries.filter(e => !e.key.endsWith('Bad')) }]);
+      expect((none as Error).message).toMatch(/Tracker "None" needs accounts to sum/);
+    });
+
     it('rejects keys before the first budget', async () => {
       expect(getErrorMessages((await load('from = 2026-01-01')) as Error)).toMatch(/Every key must belong to a budget/);
     });

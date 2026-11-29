@@ -3,6 +3,7 @@ import { BalanceAssertionError } from "../core/accounting/balanceAssertionServic
 import { Journal } from "../core/data/journal.ts";
 import { InputStreamJournalReader } from "../core/parsing/journal/inputStreamJournalReader.ts";
 import { BudgetProcessor } from "../core/budget/budgetProcessor.ts";
+import { BudgetOptionsParser } from "../core/budget/budgetReport.ts";
 import { JournalReaderAdapter } from "../core/pipelines/adapters/journalReaderAdapter.ts";
 import { DefaultTransactionPipeline } from "../core/pipelines/transactionPipeline.ts";
 import { isOk } from "../core/types.ts";
@@ -41,6 +42,8 @@ export class Book {
     public readonly rootPath: string,
     private readonly documents: TextDocuments,
     private readonly createJournal: () => Journal,
+    /** Checks the query options of budgets, so that editors show their errors. */
+    private readonly parseBudgetOptions?: BudgetOptionsParser,
   ) { }
 
   /**
@@ -80,7 +83,7 @@ export class Book {
       },
     });
     const pipeline = DefaultTransactionPipeline.fromJournal(journal);
-    const result = await new JournalReaderAdapter(reader, pipeline, pipeline, new BudgetProcessor(journal)).promisifyAndBegin();
+    const result = await new JournalReaderAdapter(reader, pipeline, pipeline, new BudgetProcessor(journal, this.parseBudgetOptions)).promisifyAndBegin();
 
     this.files = files;
     this.loadMs = performance.now() - begin;

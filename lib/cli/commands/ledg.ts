@@ -329,7 +329,11 @@ export abstract class LedgCommand extends ConfigurableCommand {
       sourceModifiable: !fromStdin,
     });
     const transactionPipeline = DefaultTransactionPipeline.fromJournal(journal);
-    const journalReaderAdapter = new JournalReaderAdapter(journalReader, transactionPipeline, transactionPipeline, new BudgetProcessor(journal));
+    // Loaded here rather than imported, since the budget options command is a
+    // LedgCommand itself
+    const { BudgetQueryCommand } = await import("./budget/budgetQuery.ts");
+    const budgetProcessor = new BudgetProcessor(journal, BudgetQueryCommand.apply);
+    const journalReaderAdapter = new JournalReaderAdapter(journalReader, transactionPipeline, transactionPipeline, budgetProcessor);
     const result = await journalReaderAdapter.promisifyAndBegin();
 
     if (!isOk(result)) {
