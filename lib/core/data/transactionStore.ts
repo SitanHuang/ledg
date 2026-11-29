@@ -87,10 +87,10 @@ export class DefaultTransactionStore extends TransactionStore {
       }
 
       this.dateMinExtrema = Math.min(this.dateMinExtrema, posting.date, posting.date2);
-      this.dateMaxExtrema = Math.min(this.dateMaxExtrema, posting.date, posting.date2);
+      this.dateMaxExtrema = Math.max(this.dateMaxExtrema, posting.date, posting.date2);
     }
     this.dateMinExtrema = Math.min(this.dateMinExtrema, transaction.date, transaction.date2);
-    this.dateMaxExtrema = Math.min(this.dateMaxExtrema, transaction.date, transaction.date2);
+    this.dateMaxExtrema = Math.max(this.dateMaxExtrema, transaction.date, transaction.date2);
 
     return Ok;
   }
