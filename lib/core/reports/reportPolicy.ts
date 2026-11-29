@@ -361,6 +361,18 @@ function addToDate(
   return nd;
 }
 
+/** Adds years and months to a date, clamping the day to the end of a shorter month. */
+function addToDateClamped(d: Date, years: number, months: number): Date {
+  const totalMonths = d.getUTCFullYear() * 12 + d.getUTCMonth() + years * 12 + months;
+  const year = Math.floor(totalMonths / 12);
+  const month = totalMonths - year * 12;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+
+  const nd = new Date(d.getTime());
+  nd.setUTCFullYear(year, month, Math.min(d.getUTCDate(), lastDay));
+  return nd;
+}
+
 // function monthsBetween(a: Date, b: Date): number {
 //   return (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + // year
 //     (b.getUTCMonth() - a.getUTCMonth()) // month
@@ -405,13 +417,15 @@ class PeriodCalculator {
     const periods: Required<Period>[] = [];
     let curStart = this.start;
 
-    while (curStart < this.end) {
-      const nxt = addToDate(
-        curStart,
-        yearInterval,
-        monthInterval,
-        dayInterval,
-      );
+    // Month and year intervals start a whole number of intervals after
+    // this.start, so that monthly periods from Jan 31 start on Feb 28, then
+    // Mar 31, instead of drifting. Intervals with days step from the previous
+    // start, as they always have.
+    const anchored = dayInterval === 0;
+    for (let k = 1; curStart < this.end; k++) {
+      const nxt = anchored ?
+        addToDateClamped(this.start, yearInterval * k, monthInterval * k) :
+        addToDate(curStart, yearInterval, monthInterval, dayInterval);
       const curEndMs = Math.min(nxt.getTime(), this.end.getTime());
       periods.push(new Period(curStart.getTime(), curEndMs) as Required<Period>);
       curStart = nxt;
