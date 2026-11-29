@@ -17,8 +17,8 @@ export function parseSmartDate(date: string): Result<timestamp> {
   // }
 
   // ISO dates and times need no Sugar, which is slow to load
-  if (/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?$/.test(date)) {
-    const iso = parseStrictIsoUtc(date + "Z");
+  if (/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(date)) {
+    const iso = parseStrictIsoUtc((date.length === 16 ? date + ":00" : date) + "Z");
     if (!isNaN(iso)) return iso;
   }
 
@@ -70,7 +70,7 @@ export function toUTCMidnight(ts: timestamp | Date): timestamp {
 
 export function toUTCDateString(ts: timestamp | Date) {
   const date = ts instanceof Date ? ts : new Date(ts);
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+  return `${String(date.getUTCFullYear()).padStart(4, "0")}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 export function toUTCTimeString(ts: timestamp | Date) {
@@ -110,7 +110,7 @@ export function differenceBetweenDates(
 
   if (d < 0) {
     // borrow one month
-    const daysLastMonth = new Date(d1.getUTCFullYear(), d1.getUTCMonth(), 0).getUTCDate();
+    const daysLastMonth = new Date(Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth(), 0)).getUTCDate();
 
     d += (daysLastMonth < d2.getUTCDate() ? d2.getUTCDate() : daysLastMonth);
 
@@ -199,8 +199,8 @@ export function parseStrictIsoUtc(text: string): timestamp {
   }
 
   const date = new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds));
-  // Date.UTC reads years 0 to 99 as 1900 to 1999
-  if (year < 100) date.setUTCFullYear(year);
+  // Date.UTC reads years 0 to 99 as 1900 to 1999, whose Feb 29 may not exist
+  if (year < 100) date.setUTCFullYear(year, month - 1, day);
   return date.getTime();
 }
 
