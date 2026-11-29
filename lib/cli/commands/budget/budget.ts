@@ -76,6 +76,15 @@ export class BudgetCommand extends QueryCommand {
   });
   protected defaultOptionValue?: string;
 
+  protected readonly subaccountsOption = new Option({
+    name: "subaccounts",
+    alias: "sub",
+    type: "boolean",
+    defaultValue: false,
+    description: "Also list the unbudgeted accounts under each budgeted account, and the accounts in each tracker's sum.",
+  });
+  protected subaccountsOptionValue = false;
+
   protected readonly maxDepthOption = new Option({
     name: "max-depth",
     alias: "depth",
@@ -107,6 +116,7 @@ export class BudgetCommand extends QueryCommand {
     this.setOption(this.listOption);
     this.setOption(this.budgetsOption);
     this.setOption(this.defaultOption);
+    this.setOption(this.subaccountsOption);
     this.setOption(this.maxDepthOption);
   }
 
@@ -121,6 +131,7 @@ export class BudgetCommand extends QueryCommand {
     this.allOptionValue = this.allOption.extractValue(option, value) ?? this.allOptionValue;
     this.budgetsOptionValue = this.budgetsOption.extractValue(option, value) ?? this.budgetsOptionValue;
     this.defaultOptionValue = this.defaultOption.extractValue(option, value) ?? this.defaultOptionValue;
+    this.subaccountsOptionValue = this.subaccountsOption.extractValue(option, value) ?? this.subaccountsOptionValue;
 
     let error: ArgParseError | undefined;
     this.maxDepthOption.extractValue(option, value, (depth: number) => {
@@ -203,6 +214,7 @@ export class BudgetCommand extends QueryCommand {
       prorate: this.prorateOptionValue,
       commandPolicy: this.commandPolicy(),
       parseOptions: BudgetQueryCommand.apply,
+      subaccounts: this.subaccountsOptionValue,
     });
   }
 

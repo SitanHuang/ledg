@@ -226,6 +226,7 @@ first, then names that start with it, then names that contain it.
 | `--list` | list the budgets |
 | `--budgets GLOB` | also read these budget files |
 | `--default NAMES` | the budgets to report when none is named, separated by commas |
+| `--sub`, `--subaccounts` | also list the unbudgeted accounts under each budgeted account, and the accounts in each tracker's sum |
 | `--max-depth N` | hide accounts deeper than N levels |
 | `--real`, `--cleared`, `--pending`, `-m`, `--date2` | apply to every line |
 

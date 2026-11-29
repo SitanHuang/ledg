@@ -35,6 +35,8 @@ export interface BudgetRow {
   readonly depth: number;
   readonly account?: Account;
   readonly budgeted: boolean;
+  /** With --subaccounts, the accounts a tracker's sum is made of. */
+  readonly subaccounts?: readonly BudgetRow[];
 }
 
 export interface BudgetReport {
@@ -58,6 +60,8 @@ export interface BudgetReportOptions {
   readonly accountPolicy: ReportPolicy;
   /** Query options of the budget, of the tracker and of the command. */
   readonly trackerPolicy: (index: number) => ReportPolicy | BudgetResolutionError;
+  /** Also list the unbudgeted accounts under each budgeted account, and those in each tracker's sum. */
+  readonly subaccounts?: boolean;
 }
 
 const DAY = 86_400_000;
@@ -86,13 +90,17 @@ export function computeBudgetReport(
   const pace = { elapsed, unitsLeft, started: now >= window.from, ended: now >= window.to };
 
   // Trackers: every sum first, since targets may refer to them
-  const sums: { used: Rational, cumulative: boolean, baseline: Rational }[] = [];
+  const sums: { used: Rational, cumulative: boolean, baseline: Rational, byAccount: Map<Account, Rational> }[] = [];
   for (let i = 0; i < budget.trackers.length; i++) {
     const tracker = budget.trackers[i];
     const policy = options.trackerPolicy(i);
     if (policy instanceof BudgetResolutionError) return policy;
 
-    const used = sumPostings(journal, policy, window, tracker.currency, tracker.source, () => true);
+    const byAccount = new Map<Account, Rational>();
+    const used = sumPostings(journal, policy, window, tracker.currency, tracker.source, () => true,
+      options.subaccounts ? (posting, value) => {
+        byAccount.set(posting.account, (byAccount.get(posting.account) ?? ZERO).plus(value));
+      } : undefined);
     if (used instanceof BudgetResolutionError) return used;
 
     // A balance projects from where it stood when the window began
@@ -102,13 +110,13 @@ export function computeBudgetReport(
       if (before instanceof BudgetResolutionError) return before;
       baseline = before.total;
     }
-    sums.push({ used: used.total, cumulative: policy.cumulative, baseline });
+    sums.push({ used: used.total, cumulative: policy.cumulative, baseline, byAccount });
   }
 
   const trackers: BudgetRow[] = [];
   for (let i = 0; i < budget.trackers.length; i++) {
     const tracker = budget.trackers[i];
-    const { used, cumulative, baseline } = sums[i];
+    const { used, cumulative, baseline, byAccount } = sums[i];
     const start = valueIn(tracker.start, tracker.currency);
 
     let target: Rational;
@@ -125,7 +133,21 @@ export function computeBudgetReport(
       }
     }
 
-    trackers.push(row(tracker.kind, tracker.name, tracker.currency, start, target, used, pace, { baseline }));
+    const tracked = row(tracker.kind, tracker.name, tracker.currency, start, target, used, pace, { baseline });
+    if (!options.subaccounts) {
+      trackers.push(tracked);
+      continue;
+    }
+
+    // Sorted by name. A balance's accounts have no baseline of their own, so they are not projected
+    const subaccounts = [...byAccount]
+      .filter(([, value]) => !value.isZero())
+      .sort(([a], [b]) => a.identifier.localeCompare(b.identifier))
+      .map(([account, value]) => {
+        const sub = row("track", account.identifier, tracker.currency, ZERO, ZERO, value, pace, { depth: 1, budgeted: false, account });
+        return cumulative ? { ...sub, projected: undefined } : sub;
+      });
+    trackers.push({ ...tracked, subaccounts });
   }
 
   // Account budgets, as a tree
@@ -254,6 +276,8 @@ interface Node {
   used: Rational;
   /** Used by postings to the account itself, or to unlisted accounts under it. */
   ownUsed: Rational;
+  /** An unlisted account under a listed one, shown with --subaccounts. */
+  readonly unlisted?: boolean;
 }
 
 function accountRows(
@@ -340,6 +364,7 @@ function accountRows(
     byCurrency.set(node.currency!, list);
   }
 
+  const unlisted = new Map<string, Node>();
   for (const [currency, list] of byCurrency) {
     const wanted = new Set(list.map(node => node.id));
     // A missing price is reported at a line in this currency
@@ -357,7 +382,27 @@ function accountRows(
         if (node.currency === currency) node.used = node.used.plus(value);
       }
       // Postings to an account itself, or to unlisted accounts under it
-      if (deepest?.currency === currency) deepest.ownUsed = deepest.ownUsed.plus(value);
+      if (deepest?.currency !== currency) return;
+      deepest.ownUsed = deepest.ownUsed.plus(value);
+
+      // Add each unlisted account between the listed one and the posting's account, in the listed one's currency
+      if (!options.subaccounts) return;
+      let parent = deepest;
+      for (let i = deepest.depth + 1; i < segments.length; i++) {
+        const id = segments.slice(0, i + 1).join(Account.DELIMITER);
+        let node = unlisted.get(id);
+        if (!node) {
+          const account = journal.accountManager.getAccount(id);
+          node = {
+            id, depth: i, children: [], budget: ZERO, used: ZERO, ownUsed: ZERO, currency, unlisted: true,
+            account: account instanceof Account ? account : undefined,
+          };
+          unlisted.set(id, node);
+          parent.children.push(node);
+        }
+        node.used = node.used.plus(value);
+        parent = node;
+      }
     });
     if (sum instanceof BudgetResolutionError) return sum;
   }
@@ -370,12 +415,12 @@ function accountRows(
     const elapsed = Rational.fromNumber(pace.elapsed);
     const project = (node: Node): Rational => {
       const own = node.used.minus(node.budget).isZero() && node.own ? node.used : undefined;
-      if (!node.children.length) {
+      if (!node.children.some(child => !child.unlisted)) {
         return own ?? node.used.div(elapsed);
       }
 
       let children = ZERO;
-      for (const child of node.children) {
+      for (const child of node.children.filter(child => !child.unlisted)) {
         const projected = project(child);
         children = children.plus(convert(journal, projected, child.currency!, node.currency!, valuationDate) ?? projected);
       }
@@ -390,9 +435,17 @@ function accountRows(
   // Tree order: parents first, children by name
   const rows: BudgetRow[] = [];
   const visit = (node: Node) => {
-    rows.push(row("limit", node.id, node.currency!, ZERO, node.budget, node.used, pace, {
-      depth: node.depth, budgeted: !!node.own, account: node.account, projected: projections.get(node),
-    }));
+    // Unlisted accounts show only what they used and where it is heading
+    if (node.unlisted) {
+      if (node.used.isZero() && !node.children.some(child => !child.used.isZero())) return;
+      rows.push(row("track", node.id, node.currency!, ZERO, ZERO, node.used, pace, {
+        depth: node.depth, budgeted: false, account: node.account,
+      }));
+    } else {
+      rows.push(row("limit", node.id, node.currency!, ZERO, node.budget, node.used, pace, {
+        depth: node.depth, budgeted: !!node.own, account: node.account, projected: projections.get(node),
+      }));
+    }
     [...node.children].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
   };
   [...roots].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
@@ -485,6 +538,8 @@ export interface BudgetReportRequest {
   /** Query options of the command; the budget's and each tracker's apply on top. */
   readonly commandPolicy: ReportPolicy;
   readonly parseOptions: BudgetOptionsParser;
+  /** Also list the unbudgeted accounts under each budgeted account, and those in each tracker's sum. */
+  readonly subaccounts?: boolean;
 }
 
 /**
@@ -521,6 +576,7 @@ export function reportBudget(
     now: request.now,
     accountPolicy,
     trackerPolicy: (index) => policies.trackers[index],
+    subaccounts: request.subaccounts,
   });
 }
 
