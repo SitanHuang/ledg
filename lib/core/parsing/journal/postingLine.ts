@@ -67,6 +67,11 @@ export function parsePostingLine(line: string): Result<PostingLine, PostingLineS
     return { description, account, accountStart, accountEnd, virtual };
   }
 
+  // Nothing may follow the amount, such as a currency or an assertion after another tab
+  if (fields.slice(3).some(field => field.trim())) {
+    return new PostingLineSyntaxError("Malformed posting syntax: nothing can follow the amount after another tab.");
+  }
+
   const amountFieldStart = accountFieldStart + accountField.length + 1;
   const amountField = fields[2];
 

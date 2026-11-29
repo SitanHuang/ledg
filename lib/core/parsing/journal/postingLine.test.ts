@@ -73,8 +73,9 @@ describe('parsePostingLine', () => {
     expect(parse('   two  spaces \tAsset').description).toBe(' two  spaces ');
   });
 
-  it('ignores fields after the amount', () => {
-    expect(parse('  \tAsset\t1\textra').amount).toBe('1');
+  it('rejects fields after the amount', () => {
+    expect(parsePostingLine('  \tAsset\t1\textra')).toBeInstanceOf(PostingLineSyntaxError);
+    expect(parse('  \tAsset\t1\t ').amount).toBe('1');
   });
 
   it('splits a balance assertion off the amount with exact offsets', () => {
