@@ -116,6 +116,10 @@ export class BarChart extends Chart {
     // const gWidth = width - 7;
     const gHeight = height - 3 - 2;
 
+    if (gHeight <= 0) {
+      return new Error("The terminal is too short to plot.");
+    }
+
     // A flat line, such as all zeros, still needs a scale
     const range = Rational.abs(max.minus(min));
     const div = this.div = range.isZero() ? Rational.ONE : range.div(gHeight);
@@ -132,7 +136,9 @@ export class BarChart extends Chart {
           buffer[i][j] = buffer[i][j] || ' ';
     }
 
-    const plcs = this.numDigits(max);
+    // Ticks are spaced by the whole range rather than the maximum, so that a
+    // chart below zero does not get too many of them
+    const plcs = this.numDigits(range.isZero() ? Rational.ONE : range);
 
     const n = new Rational(10n ** BigInt(plcs - 1), 4n);
     for (let i = n; i.lt(max); i = i.plus(n)) {

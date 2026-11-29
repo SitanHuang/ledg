@@ -13,7 +13,7 @@ export class EventsCommand extends QueryCommand {
     name: "squash",
     type: "string",
     description: "Show year, month, week, day, and/or hour differences between --today and event date, which follows the --date / --date2 options.",
-    defaultValueDisplay: "tags",
+    defaultValueDisplay: "ymd",
     inputStringRegex: /^[ymwdh]+$/,
   });
 

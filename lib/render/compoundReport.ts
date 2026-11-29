@@ -32,7 +32,7 @@ export class CompoundTreeRenderer {
 
     builder.append(
       new Stylable(
-        renderable`${new Stylable(new Span(report.title)).bold(true)} ${fromDate ? dateFormat.formatDate(fromDate) : ''} to ${toDate ? dateFormat.formatDate(toDate) : ''}`
+        renderable`${new Stylable(new Span(report.title)).bold(true)} ${fromDate !== undefined ? dateFormat.formatDate(fromDate) : ''} to ${toDate !== undefined ? dateFormat.formatDate(toDate) : ''}`
       ).htmlTag('h3')
     );
     builder.append(new Span("\n\n"));
