@@ -66,7 +66,8 @@ export class CompoundSubReport implements CompoundSubReportMetadata {
 
   execute(journal: Journal, parentReportPolicy: ReportPolicy): Result<MultiperiodTreeItem> {
     const policy = parentReportPolicy.copy()
-      .withInversion(this.invert);
+      // The user's --invert flips the report's own sign convention
+      .withInversion(parentReportPolicy.inversion !== this.invert);
 
     const accountGlob = new AccountGlob(this.account);
 
