@@ -476,7 +476,7 @@ describe.sequential('Integration: budgets', () => {
       const { result } = await loadFile(resolve(DIR, 'bad.ledg'));
       const message = getErrorMessages(result as Error);
       expect(message).toContain('bad.budgets.ledg2');
-      expect(message).toContain('(Line 3)');
+      expect(message).toContain('(Line 4)');
       expect(message).toContain('Account "Expense.Missing" does not exist');
     });
 

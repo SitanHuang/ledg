@@ -144,6 +144,6 @@ include inc2.ledg
 
   it('locates a price directive error at its line', async () => {
     const result = await parseSrc(['2040-01-01 open Asset.Cash', 'P 2040-01-01 USD 2 CNY + 3 EUR']);
-    expect(getErrorMessages(result as Error)).toMatch(/\(Line 1\)\nP 2040/);
+    expect(getErrorMessages(result as Error)).toMatch(/\(Line 2\)\nP 2040/);
   });
 });

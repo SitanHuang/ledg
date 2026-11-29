@@ -94,6 +94,35 @@ describe('reportBudget with budget query options', () => {
     expect(neither.trackers[0].used.toNumber()).toBe(0);
   });
 
+  it('applies the command\'s filters on top of a tracker\'s own', async () => {
+    const { journal, budget } = await load([...MONTHLY, 'limit Dining = 100 | -a exp.food.dining --real=false'].join('\n'));
+    // the command's --real still leaves out the virtual dinner the tracker counts
+    expect(reportOf(journal, budget).trackers[0].used.toNumber()).toBe(50);
+    expect(reportOf(journal, budget, { commandPolicy: new ReportPolicy().withRealOnly(true) }).trackers[0].used.toNumber()).toBe(30);
+
+    // a description cannot both match and be absent
+    const matched = await load([...MONTHLY, 'limit Dining = 100 | -a exp.food.* -m desc:ramen'].join('\n'));
+    expect(reportOf(matched.journal, matched.budget, { commandPolicy: new ReportPolicy().withModifier('description', false) })
+      .trackers[0].used.toNumber()).toBe(0);
+  });
+
+  it('adds bare numbers to amounts in the budget currency, and reads a quoted value whole', async () => {
+    const { journal, budget } = await load([
+      ...MONTHLY,
+      'limit Dining = "100 | -a exp.food.*"',
+      'Expense.Rent = [1] + [2 USD]',
+    ].join('\n'));
+    const report = reportOf(journal, budget);
+    expect(report.trackers[0].target.toNumber()).toBe(100);
+    expect(report.trackers[0].used.toNumber()).toBe(140);
+    expect(report.accounts.find(row => row.label === 'Expense.Rent')!.target.toNumber()).toBe(3);
+  });
+
+  it('reads braces inside an amount literal as its currency, not a reference', async () => {
+    const definitions = load([...MONTHLY, 'limit Odd = [20 {USD}] | -a exp.rent'].join('\n'));
+    await expect(definitions).resolves.toBeDefined();
+  });
+
   it('reports the period that contains --from, or the end of --to', async () => {
     const { journal, budget } = await load([...MONTHLY, 'Expense.Rent = 1000'].join('\n'));
 
@@ -477,7 +506,7 @@ describe.sequential('ledg budget', () => {
     const { status, stderr } = ledg(['--budgets', 'extra/bad.budgets.ledg2'], 'plain.ledg');
     expect(status).toBe(1);
     expect(stderr).toContain(resolve(DIR, 'extra/bad.budgets.ledg2'));
-    expect(stderr).toContain('(Line 3)');
+    expect(stderr).toContain('(Line 4)');
     expect(stderr).toContain('Account "Expense.Gone" does not exist.');
   });
 
@@ -492,7 +521,7 @@ describe.sequential('ledg budget', () => {
     const { status, stderr } = ledg(['--budgets', 'extra/untracked.budgets.ledg2', 'untracked'], 'plain.ledg');
     expect(status).toBe(1);
     expect(stderr).toContain(resolve(DIR, 'extra/untracked.budgets.ledg2'));
-    expect(stderr).toContain('(Line 4)');
+    expect(stderr).toContain('(Line 5)');
     expect(stderr).toContain('Tracker "Fun" needs accounts to sum, as in "limit Fun = … | -a expense.*".');
   });
 });

@@ -120,7 +120,7 @@ describe.sequential('Integration: balance assertions and account events by posti
       ]);
       expect(message).toContain('Balance assertion for "a" failed: expected 9 USD, but the real balance is 10 USD (difference +1 USD).');
       // located at the posting line
-      expect(message).toMatch(/\(Line 3\)\n\s*\ta\t10 USD = 9 USD/);
+      expect(message).toMatch(/\(Line 4\)\n\s*\ta\t10 USD = 9 USD/);
     });
 
     it('counts the postings of its own transaction up to and including itself', async () => {
@@ -282,7 +282,7 @@ describe.sequential('Integration: balance assertions and account events by posti
       expect(await parseSrc([...OPENING, '2024-01-03 assert a = [20 USD] / 2'])).toBe(Ok);
 
       const message = await errorOf([...OPENING, '2024-01-03 assert a = 9 USD']);
-      expect(message).toMatch(/\(Line 5\)\n2024-01-03 assert a = 9 USD\n/);
+      expect(message).toMatch(/\(Line 6\)\n2024-01-03 assert a = 9 USD\n/);
       expect(message).toContain('Balance assertion for "a" failed: expected 9 USD, but the real balance is 10 USD (difference +1 USD).');
     });
 

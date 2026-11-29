@@ -27,6 +27,6 @@ describe('ConfigParser', () => {
 
   it('counts blank lines in error line numbers', () => {
     const { result } = load(['[accounts]', '', 'not a setting']);
-    expect((result as Error).message).toMatch(/Line 2/);
+    expect((result as Error).message).toMatch(/Line 3/);
   });
 });

@@ -28,7 +28,8 @@ export class SourceableError extends Error {
       pointerLine = " ".repeat(caretPos) + "^";
     }
 
-    const location = `Line ${line}` + (column != null ? `, Column ${column}` : "");
+    // Line indices are 0-based internally, and so 1 is added for display
+    const location = `Line ${lineIndex + 1}` + (column != null ? `, Column ${column}` : "");
     let result = `${message} (${location})`;
 
     if (sourceLine) {
