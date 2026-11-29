@@ -4,6 +4,7 @@ import { BudgetOptionsParser, BudgetReport, BudgetRow, reportBudget } from "../.
 import { Journal } from "../../core/data/journal.ts";
 import { Rational } from "../../core/math/rational.ts";
 import { resolve } from "node:path";
+import { evaluateBudgetAmount } from "../../core/budget/budgetResolver.ts";
 import { lexBudgetLine } from "../../core/parsing/budget/budgetLexer.ts";
 import { InputStreamSourceDescriptor } from "../../core/parsing/journal/inputStreamJournalReader.ts";
 import { ReportPolicy } from "../../core/reports/reportPolicy.ts";
@@ -41,13 +42,15 @@ export function completeBudget(
     if (/^(goal|limit|track)\s/i.test(typed)) return null;
 
     const end = character + /^[^\s=]*/.exec(line.substring(character))![0].length;
+    const hasEquals = /^\s*=/.test(line.substring(end));
     const keywords: CompletionItem[] = [...SETTINGS, ...TRACKERS]
       .filter(word => word.startsWith(typed.toLowerCase()))
       .map(word => ({
         label: word,
         kind: CompletionItemKind.Keyword,
         sortText: `0${word}`,
-        textEdit: { range: range(lineNumber, start, end), newText: TRACKERS.includes(word) ? `${word} ` : `${word} = ` },
+        // A key that already has its "=" only gets the word
+        textEdit: { range: range(lineNumber, start, end), newText: TRACKERS.includes(word) ? `${word} ` : hasEquals ? word : `${word} = ` },
       }));
 
     const accounts = /\s/.test(typed) ? [] :
@@ -120,7 +123,7 @@ export function hoverBudget(
 
   // Amount expressions in the value resolve to their value
   if (character >= lexed.valueStart && character <= lexed.valueEnd) {
-    return hoverAmount(lexed.value, lexed.valueStart, lineNumber, context);
+    return hoverAmount(lexed.value, lexed.valueStart, lineNumber, character, context, budget?.currency);
   }
 
   if (character < lexed.keyStart || character > lexed.keyEnd || !budget) return null;
@@ -218,14 +221,23 @@ function describeRow(row: BudgetRow, report: BudgetReport, context: BudgetHoverC
   return lines;
 }
 
-function hoverAmount(value: string, offset: number, lineNumber: number, context: BudgetHoverContext): Hover | null {
-  // The target of a tracker ends before "|"; START..TARGET is two amounts
+function hoverAmount(
+  value: string,
+  offset: number,
+  lineNumber: number,
+  character: number,
+  context: BudgetHoverContext,
+  currency: Currency | undefined,
+): Hover | null {
+  // The target of a tracker ends before "|"; START..TARGET is two amounts.
+  // References to other trackers have no value until the budget is reported.
   const target = value.split(/\s\|\s/)[0];
-  if (!/[()*/[\]]/.test(target)) return null;
+  if (character > offset + target.trimEnd().length) return null;
+  if (!/[()*/[\]]/.test(target) || /[{}]/.test(target)) return null;
 
   const results: string[] = [];
   for (const part of target.split("..")) {
-    const amount = context.journal.valueExpressionParser.evaluateValueExpression(part.trim(), context.journal.currencyProvider);
+    const amount = evaluateBudgetAmount(context.journal, part.trim().replace(/^(["'])(.*)\1$/, "$2"), currency);
     if (amount instanceof Error) return null;
     results.push("`" + (amount.toString(context.amountDisplayPolicy) || "0") + "`");
   }

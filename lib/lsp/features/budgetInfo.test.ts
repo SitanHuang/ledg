@@ -337,3 +337,35 @@ describe('hoverBudget on a last period cut short', () => {
     expect(value).toContain('of `150.00 USD`');
   });
 });
+
+describe('budget amount hovers and key edits', () => {
+  it('resolves bare numbers in the budget currency, only on the target', async () => {
+    const lines = ['[Euro]', 'from = 2026-01-01', 'period = monthly', 'currency = EUR', 'Expense.Food.Groceries = 950 * 2', 'limit Trip = [600 USD] * 2 | -a exp.food -m desc:dinner'];
+    const journal = Journal.create();
+    const pipeline = DefaultTransactionPipeline.fromJournal(journal);
+    await new JournalReaderAdapter(InputStreamJournalReader.fromString(JOURNAL.join('\n')), pipeline, pipeline).promisifyAndBegin();
+    const definitions: BudgetDefinition[] = [];
+    await new BudgetFileReader({ filePath: 'eur.budgets.ledg2', text: lines.join('\n') })
+      .setOnBudget((d) => { definitions.push(d); return Ok; })
+      .promisifyAndBegin();
+    new BudgetProcessor(journal).processBudgets(definitions);
+
+    const hoverAt = (line: number, character: number) => hoverBudget(lines, line, character, {
+      journal,
+      amountDisplayPolicy: new AmountDisplayPolicy(journal.currencyProvider),
+      parseOptions: (base, text) => base.copy().withAccount(text.replace(/^-a (\S+).*$/, '$1')) as ReportPolicy,
+      now: Date.parse('2026-11-16T00:00:00Z'),
+      path: 'eur.budgets.ledg2',
+    })?.contents.value;
+
+    expect(hoverAt(4, 28)).toBe('Resolves to `1,900.00 EUR`');
+    expect(hoverAt(5, 16)).toBe('Resolves to `1,200.00 USD`');
+    // on the query options, nothing
+    expect(hoverAt(5, 45)).toBeUndefined();
+  });
+
+  it('completes a key that already has its "=" without adding another', () => {
+    const items = completeBudget('fr = 2024-01-01', 0, 2, SOURCE)!.items;
+    expect(items.find(item => item.label === 'from')!.textEdit!.newText).toBe('from');
+  });
+});

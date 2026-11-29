@@ -353,6 +353,21 @@ export class BudgetResolver {
   }
 }
 
+/**
+ * Evaluates an amount of a budget file as the budget reads it: bare numbers
+ * are in `currency`, or the journal's default currency without one.
+ */
+export function evaluateBudgetAmount(journal: Journal, text: string, currency?: Currency): Amount | Error {
+  const value = journal.valueExpressionParser.evaluateValueExpression(text, new BudgetCurrencyProvider(journal.currencyProvider));
+  if (value instanceof Error) return value;
+
+  const entries = value.getEntries();
+  if (entries.length === 1 && entries[0].currency === NO_CURRENCY) {
+    return Amount.create([{ currency: currency ?? journal.currencyProvider.getOrCreateCurrencyById(""), value: entries[0].value }], text);
+  }
+  return value;
+}
+
 /** Marks amounts written without a currency. */
 const NO_CURRENCY = new Currency("");
 
