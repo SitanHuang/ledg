@@ -1,8 +1,8 @@
-import { escape, hasMagic } from "glob";
+import { hasMagic } from "glob";
 import { matchIncludePattern } from "./includePattern.ts";
 import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { createInterface, Interface } from "node:readline";
 import { Readable, Transform } from "node:stream";
 import { PostingBuilder } from "../../accounting/posting.ts";
@@ -552,7 +552,8 @@ export class InputStreamJournalReader extends JournalReader {
 
       txn.withBalanceAssertion(body.account, body.assertion, body.operator, body.virtual);
     } else {
-      if (desc.startsWith("! ")) {
+      // "!" ends the header when there is no description
+      if (desc.startsWith("! ") || desc === "!") {
         metadata.pending = true;
         desc = desc.substring(2);
 
@@ -604,11 +605,8 @@ export class InputStreamJournalReader extends JournalReader {
    * and replayed in FIFO order before resuming the parent stream.
    */
   private includeFile(includePath: string): void {
-    // The directory is escaped, so that "[1]" in its name is not a pattern
     const windowsPathsNoEscape = process.platform === "win32";
-    const pattern = isAbsolute(includePath) ? includePath :
-      join(escape(dirname(resolve(this.originalFilePath)), { windowsPathsNoEscape }), includePath);
-    const paths = matchIncludePattern(pattern);
+    const paths = matchIncludePattern(dirname(resolve(this.originalFilePath)), includePath);
 
     if (paths.length === 0) {
       this.haltWithError(this.raiseError(

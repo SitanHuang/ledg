@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from "node:path";
  * in the file name, are matched here. Other patterns, and all patterns on
  * Windows, are passed to glob, whose first call takes tens of milliseconds.
  */
-export function matchIncludePattern(pattern: string): string[] {
+export function matchIncludePattern(directory: string, pattern: string): string[] {
   // glob paths must not include "\" due to the need for escaping glob
   // patterns; if we're on windows, we make exception for this and accept
   // the limitation that the user can never match a file with "*" etc. in
@@ -17,11 +17,13 @@ export function matchIncludePattern(pattern: string): string[] {
   const expanded = windowsPathsNoEscape || /\*\*|[[\]()!+@\\]/.test(pattern) ? undefined : expandBraces(pattern);
   const simple = expanded?.every(path => !/[*?{}]/.test(dirname(path)) && !/[{}]/.test(basename(path)));
   if (!expanded || !simple) {
-    return globSync(pattern, { nodir: true, windowsPathsNoEscape }).sort(); // we sort lexicographically
+    // Matched relative to the directory, so that "[1]" or "{a,b}" in its path is not read as a pattern
+    return globSync(pattern, { cwd: directory, absolute: true, nodir: true, windowsPathsNoEscape }).sort(); // we sort lexicographically
   }
 
   const matches = new Set<string>();
-  for (const path of expanded) {
+  for (const relative of expanded) {
+    const path = resolve(directory, relative);
     const name = basename(path);
     if (!/[*?]/.test(name)) {
       if (isFile(path)) matches.add(resolve(path));
@@ -31,16 +33,16 @@ export function matchIncludePattern(pattern: string): string[] {
     // As in glob, "*" and "?" match within the file name only, and match a
     // leading dot only if the pattern starts with one
     const regex = new RegExp("^" + name.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "s");
-    const directory = dirname(path);
+    const parent = dirname(path);
     let names: string[];
     try {
-      names = readdirSync(directory);
+      names = readdirSync(parent);
     } catch {
       continue;
     }
     for (const candidate of names) {
-      if (regex.test(candidate) && (name.startsWith(".") || !candidate.startsWith(".")) && isFile(join(directory, candidate))) {
-        matches.add(resolve(directory, candidate));
+      if (regex.test(candidate) && (name.startsWith(".") || !candidate.startsWith(".")) && isFile(join(parent, candidate))) {
+        matches.add(resolve(parent, candidate));
       }
     }
   }

@@ -259,7 +259,10 @@ export class BudgetCommand extends QueryCommand {
   }
 
   private async loadBudgetFiles(journal: Journal, pattern: string): Promise<Maybe> {
-    const paths = globSync(resolve(this.cwd, pattern), {
+    // Matched relative to the working directory, so that "[1]" in its path is not read as a pattern
+    const paths = globSync(pattern, {
+      cwd: this.cwd,
+      absolute: true,
       nodir: true,
       windowsPathsNoEscape: process.platform === "win32",
     }).sort().filter(isBudgetFile); // a glob may match journal files too

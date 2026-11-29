@@ -265,7 +265,8 @@ function findAssertionSeparator(text: string): AssertionSeparator | undefined | 
     } else if (ch === '[' || ch === '(') {
       depth++;
     } else if (ch === ']' || ch === ')') {
-      depth--;
+      // The depth is kept at 0 or above, so that ")" in an account name does not hide the assertion
+      if (depth > 0) depth--;
     } else if (ch === '=' && depth === 0 && startsToken(i)) {
       let end = i;
       while (text[end] === '=') end++;
