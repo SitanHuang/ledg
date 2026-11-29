@@ -36,7 +36,7 @@ v2's. See the [breaking changes from v1 to v2](https://github.com/SitanHuang/led
 - **Editor support**, with plugins for Vim and VS Code.
 - **Account life cycle management**
 - **Primary and auxiliary dates** for flexible cash/accrual-based accounting
-- **Performance.** [Three times faster](benchmarks/benchmark.md) than
+- **Performance.** [Four times faster](benchmarks/benchmark.md) than
   hledger on journals of 50,000 transactions.
 - **Test-driven development.** v2 was written test-first; see an
   [example integration test](lib/core/integration_tests/queryEngineExecutor.integration.test.ts).
