@@ -38,9 +38,17 @@ export function accountAt(line: string, character: number): AccountSpan | undefi
     }
   } else {
     const prefix = DIRECTIVE_PREFIX.exec(line);
-    if (prefix) {
+    if (prefix && /assert\s+$/.test(prefix[0])) {
+      // The account ends at the assertion operator, and may contain spaces
+      const offset = prefix[0].length;
+      const body = parseAssertDirectiveBody(line.substring(offset).replace(UUID_SUFFIX, ""), offset);
+      if (hasResult(body)) {
+        span = { start: body.accountStart, end: body.accountEnd, text: body.account, inPosting: false };
+      }
+    } else if (prefix) {
+      // The rest of an open or close line is the account, spaces included
       const start = prefix[0].length + (line[prefix[0].length] === '[' ? 1 : 0);
-      const text = /^[^\s\]]*/.exec(line.substring(start))![0];
+      const text = line.substring(start).replace(UUID_SUFFIX, "").trimEnd().replace(/\]$/, "");
       span = { start, end: start + text.length, text, inPosting: false };
     }
   }

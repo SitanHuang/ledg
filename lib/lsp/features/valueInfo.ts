@@ -167,7 +167,11 @@ function code(amount: Amount, options: AmountFormatOptions): string {
 function exactValue(value: Amount, policy: AmountDisplayPolicy): string | undefined {
   const entries = value.getEntries();
 
-  const rounded = entries.some(({ currency, value }) => !value.eq(value.round(policy.getPolicy(currency).displayPrecision)));
+  // Nothing is rounded at infinite precision
+  const rounded = entries.some(({ currency, value }) => {
+    const precision = policy.getPolicy(currency).displayPrecision;
+    return Number.isFinite(precision) && !value.eq(value.round(precision));
+  });
   if (!rounded) return undefined;
 
   const terminates = entries.every(({ value }) => value.eq(value.round(EXACT_PRECISION)));

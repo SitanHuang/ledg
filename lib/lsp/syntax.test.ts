@@ -71,3 +71,10 @@ describe('openedAccounts', () => {
     ])).toEqual(['Asset.Cash', 'Asset.Bank', 'house']);
   });
 });
+
+describe('accountAt in directives', () => {
+  it('reads accounts with spaces', () => {
+    expect(accountAt('2024-01-01 open Petty Cash #abcdefgh', 18)?.text).toBe('Petty Cash');
+    expect(accountAt("2024-01-02 assert Mom's Cash = 0", 20)?.text).toBe("Mom's Cash");
+  });
+});
