@@ -288,7 +288,7 @@ describe.sequential('ledg budget', () => {
   });
 
   it('names the positional argument in --help', () => {
-    expect(ledg(['--help']).stdout).toContain('budget [NAME...]');
+    expect(ledg(['--help']).stdout).toContain('Usage: ledg budget [options] [NAME...]');
   });
 
   it('reads only budget files from a --budgets glob', () => {

@@ -64,7 +64,7 @@ export class RootCommand extends ExtensibleCommand {
       target = this;
     }
 
-    console.log(HelpFormatter.format(target));
+    console.log(HelpFormatter.format(target, target === this ? [] : [this.name]));
   }
 
   override build() {

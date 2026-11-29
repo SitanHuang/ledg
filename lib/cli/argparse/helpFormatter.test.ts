@@ -41,3 +41,12 @@ describe('hidden options', () => {
     expect(command.seen).toEqual(['quaterly']);
   });
 });
+
+describe('usage line', () => {
+  it('names the command as typed, then its options', () => {
+    // eslint-disable-next-line no-control-regex
+    const firstLine = (help: string) => help.replace(/\x1b\[[0-9;]*m/g, '').split('\n')[0];
+
+    expect(firstLine(HelpFormatter.format(new PeriodCommand(), ['ledg']))).toBe('Usage: ledg period [options]');
+  });
+});

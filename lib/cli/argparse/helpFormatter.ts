@@ -57,9 +57,9 @@ export class HelpFormatter {
     const hasSub =
       cmd instanceof ExtensibleCommand && cmd.getSubcommands().size > 0;
 
-    lines.push(
-      renderable`${heading("Usage:")} [options] ${nameChain}${hasSub ? " <command>" : ""} ${cmd.synopsis ?? ""}`
-    );
+    // As typed: the command, then its options and arguments
+    const usage = [nameChain, hasSub ? "<command>" : "", "[options]", cmd.synopsis ?? ""].filter(Boolean).join(" ");
+    lines.push(renderable`${heading("Usage:")} ${usage}`);
 
     if (cmd.description) {
       lines.push(new Span("\n"));
