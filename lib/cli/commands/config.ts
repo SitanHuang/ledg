@@ -66,8 +66,15 @@ export abstract class ConfigurableCommand extends Command {
     this.setOption(this.noConfigOption);
   }
 
+  /**
+   * False for commands that parse options on top of a command that has read
+   * the configuration, such as budget options and query subreports: reading
+   * it again would undo options given on the command line.
+   */
+  protected readonly readsConfig: boolean = true;
+
   override exec(argv: readonly string[]): Result<Positionals, ArgParseError> {
-    if (extractNoConfig(argv)) {
+    if (!this.readsConfig || extractNoConfig(argv)) {
       return super.exec(argv);
     }
 

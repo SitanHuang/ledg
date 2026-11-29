@@ -50,3 +50,10 @@ describe('usage line', () => {
     expect(firstLine(HelpFormatter.format(new PeriodCommand(), ['ledg']))).toBe('Usage: ledg period [options]');
   });
 });
+
+describe('negative numbers', () => {
+  it('are positionals, not short options', () => {
+    const positionals = new PeriodCommand().exec(['-1 * [4 EUR]', '-5']);
+    expect((positionals as { raw: string }[]).map(token => token.raw)).toEqual(['-1 * [4 EUR]', '-5']);
+  });
+});

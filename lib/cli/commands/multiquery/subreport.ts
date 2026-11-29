@@ -5,6 +5,9 @@ import { Option, OptionValue } from "../../argparse/option.ts";
 import { ReportCommand } from "../report.ts";
 
 export class SubreportCommand extends ReportCommand {
+  // Parsed on top of a command that has read the configuration
+  protected override readonly readsConfig = false;
+
 
   protected readonly nameOption = new Option({
     name: "name",

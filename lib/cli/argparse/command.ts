@@ -134,6 +134,14 @@ export abstract class Command {
         continue;
       }
 
+      // A negative number, or an expression starting with one, is a
+      // positional, not short options
+      const second = raw.charCodeAt(1);
+      if (raw.startsWith("-") && ((second >= 48 && second <= 57) || second === 46)) {
+        positionals.push(new Token(raw, false));
+        continue;
+      }
+
       if (raw.startsWith("-") && raw.length > 1) {
         const chars = raw.slice(1).split("");
         for (let cIdx = 0; cIdx < chars.length; ++cIdx) {

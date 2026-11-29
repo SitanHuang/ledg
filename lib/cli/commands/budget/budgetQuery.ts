@@ -10,6 +10,9 @@ import { ReportCommand } from "../report.ts";
  * accepted.
  */
 export class BudgetQueryCommand extends ReportCommand {
+  // Parsed on top of a command that has read the configuration
+  protected override readonly readsConfig = false;
+
   constructor() {
     super("<budget options>", "Query options of a budget or tracker.");
   }
