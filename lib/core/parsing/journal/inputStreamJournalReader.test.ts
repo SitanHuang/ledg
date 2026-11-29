@@ -145,6 +145,22 @@ describe('InputStreamJournalReader (dates and keywords)', () => {
     expect(txns[1].date).toBe(Date.parse('2024-02-29T12:00:00Z'));
   });
 
+  it('reads "#" and eight characters with a space as part of the description', async () => {
+    const txns = await read(['2024-01-01 Refund #two bags', '2024-01-02 Paid #abcdefgh']);
+    expect(txns[0].description).toBe('Refund #two bags');
+    expect(txns[1].id).toBe('abcdefgh');
+  });
+
+  it('reads a posting description with hyphens as a posting', async () => {
+    const txns = await read(['2024-01-01 Sale', '  AB-CD-E\tCash\t1', '  \tBank']);
+    expect(txns[0].getPostingBuilders()[0].description).toBe('AB-CD-E');
+  });
+
+  it('reads a description that looks like a time as a description', async () => {
+    const txns = await read(['2024-01-01 AB:CD:EF']);
+    expect(txns[0].description).toBe('AB:CD:EF');
+  });
+
   it('reads "event" only as a whole word', async () => {
     const txns = await read(['2024-01-01 eventful lunch', '2024-01-02 event trip Paris']);
     expect(txns[0].description).toBe('eventful lunch');
@@ -341,6 +357,38 @@ include ./**/inc*.ledg
 
     const reader = new InputStreamJournalReader({ filePath: join(dir, 'main.ledg'), sourceModifiable: false });
     expect((await readAll(reader)).map(t => t.description)).toEqual(['other', 'main']);
+  });
+
+  describe('include patterns', () => {
+    const dir = '~testout/InputStreamJournalReader.patterns';
+    const files: Record<string, string> = {
+      'data/x': '2024-01-01 x\n', 'data/p1': '2024-01-02 p1\n', 'data/p2': '2024-01-03 p2\n',
+      'data/p1..2': '2024-01-04 range\n', 'data/one': '2024-01-05 one\n', 'data/two': '2024-01-06 two\n',
+      'data/sub/deep': '2024-01-07 deep\n', 'data/p*': '2024-01-08 star\n', 'data/C++': '2024-01-09 plus\n',
+      'data/{lit}': '2024-01-10 braces\n', 'data/lit': '2024-01-11 plain\n',
+    };
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(join(dir, name, '..'), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    const descriptions = async (pattern: string) => {
+      writeFileSync(join(dir, 'main.ledg'), `include ${pattern}\n`);
+      const reader = new InputStreamJournalReader({ filePath: join(dir, 'main.ledg'), sourceModifiable: false });
+      return (await readAll(reader)).map(t => t.description).sort();
+    };
+
+    it('reads a file named twice in braces once', async () => {
+      expect(await descriptions('data/{x,./x}')).toEqual(['x']);
+    });
+
+    it('leaves ranges, extended globs, globstars and escapes to glob', async () => {
+      expect(await descriptions('data/p{1..2}')).toEqual(['p1', 'p2']);
+      expect(await descriptions('data/@(one|two)')).toEqual(['one', 'two']);
+      expect(await descriptions('data/**/deep')).toEqual(['deep']);
+      expect(await descriptions('data/p\\*')).toEqual(['star']);
+      expect(await descriptions('data/C++')).toEqual(['plus']);
+      expect(await descriptions('data/{lit}')).toEqual(['braces']);
+    });
   });
 
   it('throws when a glob pattern matches no files', async () => {

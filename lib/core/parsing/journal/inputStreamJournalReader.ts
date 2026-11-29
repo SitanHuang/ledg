@@ -186,7 +186,7 @@ export class InputStreamJournalReader extends JournalReader {
 
     if (trimmedLine.length == 0 || line.startsWith(';')) {
       // pass down
-    } else if (line[4] == '-' && line[7] == '-') { // start transaction
+    } else if (line[4] == '-' && line[7] == '-' && isDigit(line.charCodeAt(0))) { // start transaction
       return this.parseTransaction();
     } else if (this.currentPosting && line.startsWith("  ;")) { // posting metadata
       return this.parsePostingMetadata(this.currentPosting, line);
@@ -463,13 +463,13 @@ export class InputStreamJournalReader extends JournalReader {
     // Extract Primary Date
     let date1End = 0;
     let timestamp = NaN;
-    if (line[13] == ':' && line[16] == ':') {
+    if (hasTimeAt(line, 10)) {
       timestamp = parseStrictIsoUtc(line.substring(0, 19) + 'Z');
       date1End = 19;
       if (isNaN(timestamp)) {
         return this.raiseError(line, "Date or time is not valid; write YYYY-MM-DD HH:MM:SS.");
       }
-    } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(?!:\d)/.test(line)) {
+    } else if ((line.charCodeAt(12) === 58 || line.charCodeAt(13) === 58) && /^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(?!:\d)/.test(line)) {
       return this.raiseError(line, "Write times as HH:MM:SS, with seconds.");
     }
 
@@ -514,7 +514,7 @@ export class InputStreamJournalReader extends JournalReader {
     while (line[--lastNonEmptyInd] == ' ' || line[lastNonEmptyInd] == '\t');
 
     // Extract UUID
-    if (line[lastNonEmptyInd - 8] == '#') {
+    if (line[lastNonEmptyInd - 8] == '#' && isIdAt(line, lastNonEmptyInd - 8)) {
       descEnd = lastNonEmptyInd - 8;
       txn.withId(line.substring(lastNonEmptyInd - 7, lastNonEmptyInd + 1));
     } else {
@@ -647,7 +647,9 @@ export class InputStreamJournalReader extends JournalReader {
         this.dripBuffer.length = 0;
         this.dripBufferStartInd = 0;
 
-        this.rl.resume();
+        // readline is closed once the file has ended, as when the file's last
+        // line is an include
+        if (!this.sourceEnded) this.rl.resume();
         this.maybeFireEnd();
         return;
       }
@@ -746,4 +748,29 @@ export async function sniffLineEnding(
   } catch {
     return undefined;
   }
+}
+
+const isDigit = (code: number) => code >= 48 && code <= 57;
+
+/** Whether " HH:MM:SS" or "THH:MM:SS" starts at `i`, by character codes. */
+function hasTimeAt(line: string, i: number): boolean {
+  const separator = line.charCodeAt(i);
+  return (separator === 32 || separator === 84) &&
+    isDigit(line.charCodeAt(i + 1)) && isDigit(line.charCodeAt(i + 2)) && line.charCodeAt(i + 3) === 58 &&
+    isDigit(line.charCodeAt(i + 4)) && isDigit(line.charCodeAt(i + 5)) && line.charCodeAt(i + 6) === 58 &&
+    isDigit(line.charCodeAt(i + 7)) && isDigit(line.charCodeAt(i + 8));
+}
+
+/**
+ * Whether an id starts at `i`: "#" after a space or tab, then eight characters
+ * without spaces or tabs.
+ */
+function isIdAt(line: string, i: number): boolean {
+  const before = line.charCodeAt(i - 1);
+  if (before !== 32 && before !== 9) return false;
+  for (let j = i + 1; j <= i + 8; j++) {
+    const code = line.charCodeAt(j);
+    if (code === 32 || code === 9) return false;
+  }
+  return true;
 }
