@@ -88,7 +88,24 @@ export class BudgetRenderer {
     for (const [kind, title] of [["track", "Tracked"], ["goal", "Goals"], ["limit", "Limits"]] as const) {
       const rows = report.trackers.filter(row => row.kind === kind);
       if (rows.length) {
-        sections.push({ title, rows: rows.map(row => ({ row, name: new Span(row.label) })) });
+        sections.push({
+          title,
+          rows: rows.flatMap(row => {
+            // With --subaccounts, the accounts in the sum follow their tracker
+            const subaccounts = row.subaccounts ?? [];
+            return [
+              // Yellow like the budgeted accounts
+              { row, name: new Stylable(row.label).color("yellowBright") as Embeddable },
+              ...subaccounts.map((sub, i) => ({
+                row: sub,
+                name: new JoinedEmbeddable([
+                  new Stylable(i === subaccounts.length - 1 ? "└ " : "├ ").dim(true),
+                  new Stylable(sub.label).dim(true),
+                ]) as Embeddable,
+              })),
+            ];
+          }),
+        });
       }
     }
 

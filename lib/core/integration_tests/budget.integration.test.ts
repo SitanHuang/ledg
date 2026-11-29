@@ -1119,6 +1119,42 @@ describe.sequential('Integration: budget reports', () => {
         ]);
       });
 
+      it('lists unbudgeted subaccounts with --subaccounts, leaving totals and projections alone', async () => {
+        const { journal, budget } = await load(SPENDING, [
+          '[T]', 'from = 2026-01-01', 'period = monthly', 'currency = USD',
+          'Expense = 100',
+          'Expense.Travel = 50',
+        ].join('\n'));
+        const plain = reportOf(journal, budget).accounts;
+        const rows = reportOf(journal, budget, { subaccounts: true }).accounts;
+
+        expect(rows.map(row => [row.label, row.depth, row.kind, row.used.toNumber()])).toEqual([
+          ['Expense', 0, 'limit', 62],
+          ['Expense.Food', 1, 'track', 50],
+          ['Expense.Food.Dining', 2, 'track', 20],
+          ['Expense.Food.Groceries', 2, 'track', 30],
+          ['Expense.Fun', 1, 'track', 5],
+          ['Expense.Travel', 1, 'limit', 7],
+        ]);
+        expect(rows[0].projected?.toNumber()).toBe(plain[0].projected?.toNumber());
+        expect(rows[0].target.toNumber()).toBe(plain[0].target.toNumber());
+      });
+
+      it('lists the accounts in a tracker\'s sum with --subaccounts', async () => {
+        const { journal, budget } = await load(SPENDING, [
+          '[T]', 'from = 2026-01-01', 'period = monthly', 'currency = USD',
+          'limit Food = 100',
+        ].join('\n'));
+        const [food] = reportOf(journal, budget, { account: 'expense.food.*', subaccounts: true }).trackers;
+
+        expect(food.used.toNumber()).toBe(50);
+        expect(food.subaccounts?.map(row => [row.label, row.kind, row.used.toNumber()])).toEqual([
+          ['Expense.Food.Dining', 'track', 20],
+          ['Expense.Food.Groceries', 'track', 30],
+        ]);
+        expect(reportOf(journal, budget, { account: 'expense.food.*' }).trackers[0].subaccounts).toBeUndefined();
+      });
+
       it('adds a budget of its own to those of its children', async () => {
         const { journal, budget } = await load(SPENDING, [
           '[T]', 'from = 2026-01-01', 'period = monthly', 'currency = USD',

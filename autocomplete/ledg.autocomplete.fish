@@ -1,3 +1,4 @@
+
 # disable file completions
 complete -c ledg -f
 complete -c ledg -l help -s 'h' -d 'Show this help message.'
@@ -100,6 +101,8 @@ complete -c ledg -n '__fish_seen_subcommand_from budget' -l all -d 'Report every
 complete -c ledg -n '__fish_seen_subcommand_from budget' -l list -d 'List the budgets instead of reporting them.'
 complete -c ledg -n '__fish_seen_subcommand_from budget' -l budgets -r -d 'Also read the budget files matching this glob.'
 complete -c ledg -n '__fish_seen_subcommand_from budget' -l default -r -d 'Budgets to report when none is named, separated by commas.'
+complete -c ledg -n '__fish_seen_subcommand_from budget' -l subaccounts -d 'Also list the unbudgeted accounts under each budgeted account, and the accounts in each tracker\'s sum.'
+complete -c ledg -n '__fish_seen_subcommand_from budget' -l sub -d 'Also list the unbudgeted accounts under each budgeted account, and the accounts in each tracker\'s sum.'
 complete -c ledg -n '__fish_seen_subcommand_from budget' -l max-depth -r -d 'Hide accounts deeper than this many levels.'
 complete -c ledg -n '__fish_seen_subcommand_from budget' -l depth -r -d 'Hide accounts deeper than this many levels.'
 complete -c ledg -n '__fish_use_subcommand' -f -a info -d 'Pretty prints transactions.'
@@ -689,6 +692,8 @@ complete -c ledg -n '__fish_seen_subcommand_from bud' -l all -d 'Report every bu
 complete -c ledg -n '__fish_seen_subcommand_from bud' -l list -d 'List the budgets instead of reporting them.'
 complete -c ledg -n '__fish_seen_subcommand_from bud' -l budgets -r -d 'Also read the budget files matching this glob.'
 complete -c ledg -n '__fish_seen_subcommand_from bud' -l default -r -d 'Budgets to report when none is named, separated by commas.'
+complete -c ledg -n '__fish_seen_subcommand_from bud' -l subaccounts -d 'Also list the unbudgeted accounts under each budgeted account, and the accounts in each tracker\'s sum.'
+complete -c ledg -n '__fish_seen_subcommand_from bud' -l sub -d 'Also list the unbudgeted accounts under each budgeted account, and the accounts in each tracker\'s sum.'
 complete -c ledg -n '__fish_seen_subcommand_from bud' -l max-depth -r -d 'Hide accounts deeper than this many levels.'
 complete -c ledg -n '__fish_seen_subcommand_from bud' -l depth -r -d 'Hide accounts deeper than this many levels.'
 complete -c ledg -n '__fish_use_subcommand' -f -a inf -d 'Pretty prints transactions.'

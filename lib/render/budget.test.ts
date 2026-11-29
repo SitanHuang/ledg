@@ -64,9 +64,9 @@ beforeAll(async () => {
 
 const NOVEMBER = { from: date('2026-11-01'), to: date('2026-12-01') };
 
-function reportAt(now: number, window: BudgetWindow = NOVEMBER, scale = 1): BudgetReport {
+function reportAt(now: number, window: BudgetWindow = NOVEMBER, scale = 1, subaccounts = false): BudgetReport {
   const report = computeBudgetReport(journal, budget, {
-    window, scale, now,
+    window, scale, now, subaccounts,
     accountPolicy: new ReportPolicy(),
     trackerPolicy: (i) => new ReportPolicy().withAccount(budget.trackers[i].options!.text.replace(/^-a /, '')),
   });
@@ -151,6 +151,30 @@ describe('BudgetRenderer.table', () => {
       ['└ ', 'Rent', '1,000.00 USD', '1,000.00 USD', '100%', '0'],
       ['', 'Liability', '0', '50.00 USD', '0%', '50.00 USD'],
       ['└ ', 'Card', '0', '50.00 USD', '0%', '50.00 USD'],
+    ]);
+  });
+
+  it('lists subaccounts under trackers and budgeted accounts with --subaccounts', () => {
+    const rows = simpleCells(reportAt(date('2026-11-16'), NOVEMBER, 1, true));
+    const after = (name: string, count: number) => {
+      const i = rows.findIndex(row => row[1] === name);
+      return rows.slice(i, i + count);
+    };
+    expect(after('Save', 3)).toEqual([
+      ['', 'Save', '1,880.00 USD', '600.00 USD', '313%'],
+      ['└ ', 'Asset.Cash', '1,880.00 USD'],
+      ['', 'Big', '1,880.00 USD', '5,000.00 USD', '38%', '3,120.00 USD'],
+    ]);
+    expect(after('Dining', 3)).toEqual([
+      ['', 'Dining', '30.00 USD', '20.00 USD', '150%', '-10.00 USD'],
+      ['└ ', 'Expense.Food.Dining', '30.00 USD'],
+      ['', 'Nothing', '30.00 USD', '0', '—', '-30.00 USD'],
+    ]);
+    expect(after('Expense', 4)).toEqual([
+      ['', 'Expense', '1,120.00 USD', '1,300.00 USD', '86%', '180.00 USD'],
+      ['├ ', 'Food', '120.00 USD', '300.00 USD', '40%', '180.00 USD'],
+      ['│  ├ ', 'Dining', '30.00 USD'],
+      ['│  └ ', 'Groceries', '90.00 USD', '300.00 USD', '30%', '210.00 USD'],
     ]);
   });
 
