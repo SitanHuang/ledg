@@ -17,6 +17,7 @@ short alias, shown in parentheses.
 | `query` | custom multi-period reports, optionally plotted |
 | `tags` (`tag`) | number of transactions per tag or metadata value |
 | `events` (`eve`) | events, and how long ago they were |
+| `budget` (`bud`) | [budgets](budgets.md) and trackers |
 | `add` | appends a transaction to the journal |
 | `git` | runs git in the journal's directory |
 | `lsp` | the language server, for [editors](editors.md) |
@@ -73,9 +74,13 @@ cover the whole name.
 | `..amz` | three-level accounts whose last level contains `a`, `m`, `z` |
 | `*card` | accounts at any depth whose last level contains `c`, `a`, `r`, `d` |
 | `{asset,liab}.` | accounts one level below `Asset` or `Liability` |
+| `exp.food\|inc.sl` | `Expense.Food` and `Income.Salary` |
 
 `*` matches any characters, including dots, so it spans levels. `{a,b}`
-matches either text exactly. Escape a special character with `\`, as in
+matches either text exactly. `|` separates whole patterns, and an account
+matching any of them is included; quote such a pattern in the shell, as in
+`-a 'exp.food|inc.sl'`. Other characters, such as `+` or `(`,
+match themselves. Escape a special character with `\`, as in
 `acc\*.cash`.
 
 Two prefixes switch to other kinds of matching:
@@ -238,6 +243,17 @@ ledg tags --field payee
 ### events
 
 Lists [events](journal.md#events) and the time since each.
+
+### budget
+
+Reports [budgets](budgets.md): what is used and left on each account budget
+and tracker, and, while a budget runs, the pace and projection.
+
+```sh
+ledg budget
+ledg budget summer --simple
+ledg budget monthly --at "last month"
+```
 
 ### add
 

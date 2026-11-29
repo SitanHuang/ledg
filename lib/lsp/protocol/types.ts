@@ -80,7 +80,7 @@ export interface PublishDiagnosticsParams {
   diagnostics: Diagnostic[];
 }
 
-export const CompletionItemKind = { Field: 5, Module: 9, Value: 12, Folder: 19 } as const;
+export const CompletionItemKind = { Field: 5, Module: 9, Value: 12, Keyword: 14, Folder: 19 } as const;
 export const CompletionItemTag = { Deprecated: 1 } as const;
 
 export interface CompletionItem {

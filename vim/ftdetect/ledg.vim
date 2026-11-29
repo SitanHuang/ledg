@@ -16,9 +16,12 @@ endfunction
 
 augroup ledg
   au!
-  au BufNewFile,BufRead *.ledg,*.ledg2 setf ledg
+  " Before *.ledg and *.ledg2, which also match these names: the first 'setf'
+  " wins, so the journal's ftplugin is never loaded for them
   au BufNewFile,BufRead *.prices.ledg setf ledg_price
   au BufNewFile,BufRead *.budgets.ledg setf ledg_budget
+  au BufNewFile,BufRead *.budgets.ledg2 setf ledgbudget
+  au BufNewFile,BufRead *.ledg,*.ledg2 setf ledg
   au BufNewFile,BufRead .ledg2rc setf dosini
   if index(GetFiletypes(), 'json') >= 0
     au BufNewFile,BufRead *.config.ledg setf json

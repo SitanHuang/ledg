@@ -289,7 +289,8 @@ class MultiperiodTable {
 
         hiddenBuckets.addBucketsFrom(buckets);
       } else {
-        copy.map.set(Account.joinDelimitedGroups(splitGroups.slice(depth - 1)), buckets);
+        // Accounts that strip to the same name are added together
+        copy.getOrCreateBucket(Account.joinDelimitedGroups(splitGroups.slice(depth - 1))).addBucketsFrom(buckets);
       }
     }
 
@@ -458,7 +459,7 @@ export class MultiperiodTreeItem {
     this.walkChildrenInternal(x => {
       x.build();
 
-      this.childrenTotal = this.childrenTotal.plus(x.selfTotal);
+      this.childrenTotal = this.childrenTotal.plus(x.grandTotal);
     });
 
     this.grandTotal = this.selfTotal.plus(this.childrenTotal);

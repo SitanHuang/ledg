@@ -32,7 +32,7 @@ syn region ledgTransferAccount start="\t" end="\t" keepend contained contains=le
 
 " Value expressions
 syn match ledgOperator "[-+*/=,]" contained
-syn match ledgFunction "\<[A-Z]\+\ze(" contained
+syn match ledgFunction "\<\h\w*\ze(" contained
 syn region ledgCurrencyAmount start="\[" end="\]" contained contains=ledgNumber,ledgCurrency,ledgOperator,ledgParen
 syn match ledgCurrency "\v([A-Z]{3}|[$£€])" contained
 syn match ledgParen "[()]" contained

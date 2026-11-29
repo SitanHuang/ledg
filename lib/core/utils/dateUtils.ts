@@ -155,3 +155,21 @@ export function differenceBetweenDates(
     y, m, w, d, h
   };
 }
+/**
+ * Date.parse for "YYYY-MM-DD[THH:MM:SS]Z" that rejects impossible dates and
+ * times, which Date.parse silently rolls over (Feb 30 to Mar 1).
+ */
+export function parseStrictIsoUtc(text: string): timestamp {
+  const written = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?Z?$/.exec(text);
+  if (!written) return Date.parse(text);
+
+  // Parse as full ISO text: "YYYY-MM-DDZ" is not ISO, and Date.parse reads its
+  // year 0000 as 2000
+  const ts = Date.parse(`${written[1]}T${written[2] ?? "00:00:00"}Z`);
+  if (isNaN(ts)) return ts;
+
+  const iso = new Date(ts).toISOString();
+  if (iso.slice(0, 10) !== written[1]) return NaN;
+  if (written[2] && iso.slice(11, 19) !== written[2]) return NaN;
+  return ts;
+}

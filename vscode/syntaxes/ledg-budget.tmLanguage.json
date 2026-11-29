@@ -1,0 +1,68 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "ledg budget",
+  "scopeName": "source.ledg-budget",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#section" },
+    { "include": "#setting" },
+    { "include": "#tracker" },
+    { "include": "#accountBudget" }
+  ],
+  "repository": {
+    "comment": {
+      "match": "(?:^|(?<=\\s))[;#].*$",
+      "name": "comment.line.semicolon.ledg-budget"
+    },
+    "section": {
+      "match": "^\\s*(\\[)([^\\]]+)(\\])",
+      "captures": {
+        "1": { "name": "punctuation.definition.section.ledg-budget" },
+        "2": { "name": "entity.name.section.ledg-budget" },
+        "3": { "name": "punctuation.definition.section.ledg-budget" }
+      }
+    },
+    "setting": {
+      "begin": "(?i)^\\s*(from|to|period|currency|options)\\s*(=)",
+      "beginCaptures": {
+        "1": { "name": "keyword.other.setting.ledg-budget" },
+        "2": { "name": "keyword.operator.assignment.ledg-budget" }
+      },
+      "end": "$",
+      "patterns": [{ "include": "#comment" }, { "include": "#value" }]
+    },
+    "tracker": {
+      "begin": "(?i)^\\s*(goal|limit|track)\\s+([^=]+?)\\s*(=)",
+      "beginCaptures": {
+        "1": { "name": "keyword.other.tracker.ledg-budget" },
+        "2": { "name": "entity.name.function.tracker.ledg-budget" },
+        "3": { "name": "keyword.operator.assignment.ledg-budget" }
+      },
+      "end": "$",
+      "patterns": [{ "include": "#comment" }, { "include": "#value" }]
+    },
+    "accountBudget": {
+      "begin": "^\\s*([^\\s=;#\\[][^=;#]*?)\\s*(=)",
+      "beginCaptures": {
+        "1": { "name": "entity.name.account.ledg-budget" },
+        "2": { "name": "keyword.operator.assignment.ledg-budget" }
+      },
+      "end": "$",
+      "patterns": [{ "include": "#comment" }, { "include": "#value" }]
+    },
+    "value": {
+      "patterns": [
+        { "match": "(?:^|(?<=[\\s:=]))'[^']*'", "name": "string.quoted.single.ledg-budget" },
+        { "begin": "\\(", "end": "\\)", "patterns": [{ "include": "#value" }] },
+        { "match": "(?<=\\s)\\|(?=\\s|$)", "name": "keyword.operator.query.ledg-budget" },
+        { "match": "\\{[^{}]+\\}", "name": "variable.other.tracker.ledg-budget" },
+        { "match": "\\.\\.", "name": "keyword.operator.range.ledg-budget" },
+        { "match": "(?:^|(?<=\\s))--?[A-Za-z][-A-Za-z0-9]*", "name": "variable.parameter.option.ledg-budget" },
+        { "match": "\"(?:[^\"\\\\]|\\\\.)*\"", "name": "string.quoted.double.ledg-budget" },
+        { "match": "\\[[^\\]]*\\]", "name": "constant.numeric.amount.ledg-budget" },
+        { "match": "[-+]?\\d[\\d,]*(?:\\.\\d+)?", "name": "constant.numeric.ledg-budget" },
+        { "match": "[*/+()-]", "name": "keyword.operator.arithmetic.ledg-budget" }
+      ]
+    }
+  }
+}

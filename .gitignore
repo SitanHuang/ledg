@@ -22,6 +22,9 @@ types/*
 *.blob
 bin/ledg2
 
+# GitHub Actions workflows, which .* above excludes
+!.github/
+
 # VS Code extension: keep its manifests, which *.json and .* above exclude
 !vscode/*.json
 !vscode/syntaxes/*.json

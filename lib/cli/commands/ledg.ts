@@ -3,6 +3,8 @@ import { dirname, resolve } from "node:path";
 import { AmountFormatOptions } from "../../core/accounting/amount.ts";
 import { InputStreamJournalReader } from "../../core/parsing/journal/inputStreamJournalReader.ts";
 import { isValidCurrencyCode, ValueExpressionParser } from "../../core/parsing/valueExpressionParser.ts";
+import { BudgetProcessor } from "../../core/budget/budgetProcessor.ts";
+import { BudgetFileReader, isBudgetFile } from "../../core/parsing/budget/budgetFileReader.ts";
 import { JournalReaderAdapter } from "../../core/pipelines/adapters/journalReaderAdapter.ts";
 import { DefaultTransactionPipeline } from "../../core/pipelines/transactionPipeline.ts";
 import { hasResult, isOk, Maybe, Ok, Result } from "../../core/types.ts";
@@ -72,7 +74,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
     type: "string",
     description: `Output reports in "ascii" | "csv" | "html" format.`,
     defaultValueDisplay: `"ascii"`,
-    inputStringRegex: /^ascii|csv|html$/
+    inputStringRegex: /^(?:ascii|csv|html)$/
   });
 
   protected readonly dpOption = new Option({
@@ -322,13 +324,20 @@ export abstract class LedgCommand extends ConfigurableCommand {
 
     const fromStdin = this.isFromStdin;
 
-    const journalReader = new InputStreamJournalReader({
-      filePath: !this.inputFile || fromStdin ? "<stdin>" : this.inputFile,
-      readStream: fromStdin ? process.stdin : createReadStream(this.inputFile!),
-      sourceModifiable: !fromStdin,
-    });
+    // A budget file given as the book is read as one, with no transactions
+    const journalReader = !fromStdin && this.inputFile && isBudgetFile(this.inputFile) ?
+      new BudgetFileReader({ filePath: this.inputFile }) :
+      new InputStreamJournalReader({
+        filePath: !this.inputFile || fromStdin ? "<stdin>" : this.inputFile,
+        readStream: fromStdin ? process.stdin : createReadStream(this.inputFile!),
+        sourceModifiable: !fromStdin,
+      });
     const transactionPipeline = DefaultTransactionPipeline.fromJournal(journal);
-    const journalReaderAdapter = new JournalReaderAdapter(journalReader, transactionPipeline, transactionPipeline);
+    // Loaded here rather than imported, since the budget options command is a
+    // LedgCommand itself
+    const { BudgetQueryCommand } = await import("./budget/budgetQuery.ts");
+    const budgetProcessor = new BudgetProcessor(journal, BudgetQueryCommand.apply);
+    const journalReaderAdapter = new JournalReaderAdapter(journalReader, transactionPipeline, transactionPipeline, budgetProcessor);
     const result = await journalReaderAdapter.promisifyAndBegin();
 
     if (!isOk(result)) {

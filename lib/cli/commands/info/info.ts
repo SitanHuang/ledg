@@ -14,7 +14,7 @@ export class InfoCommand extends ValuationQueryCommand {
     type: "string",
     defaultValue: "insertion-order",
     description: `Sorts transactions. If using "desc" | "asc", dates to be sorted will follow the --date / --date2 options.`,
-    inputStringRegex: /^insertion-order|desc|asc$/,
+    inputStringRegex: /^(?:insertion-order|desc|asc)$/,
   });
 
   protected readonly resolveOption = new Option({

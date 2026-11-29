@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { BudgetQueryCommand } from "../budget/budgetQuery.ts";
 import { Journal } from "../../../core/data/journal.ts";
 import { isOk, Maybe, Ok, Result } from "../../../core/types.ts";
 import { ArgParseError, Positionals } from "../../argparse/argparse.ts";
@@ -69,6 +70,7 @@ export class LspCommand extends LedgCommand {
       },
       amountDisplayPolicy,
       dateFormat,
+      parseBudgetOptions: BudgetQueryCommand.apply,
     });
 
     const exitCode = await server.listen();

@@ -86,6 +86,12 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
       '  \tEquity.OpeningBalance',
     ]) as Error)).toMatch(/cannot be closed.+time/);
   });
+  it('throws on opening an open account', async () => {
+    expect(getErrorMessages(await parseSrc([
+      '2025-01-01 open Asset.Cash',
+      '2025-02-01 open Asset.Cash',
+    ]) as Error)).toMatch(/"Asset.Cash" is already open/);
+  });
   it('throws on closing an unopened account', async () => {
     expect(getErrorMessages(await parseSrc([
       '2025-01-01 open Equity.OpeningBalance',

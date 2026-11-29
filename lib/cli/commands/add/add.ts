@@ -338,10 +338,6 @@ export class AddCommand extends LedgCommand {
       newLineAtEnd: false,
     };
 
-    if (format.useSourceText === false) {
-      format.amountFormat = context.amountDisplayPolicy;
-    }
-
     const serialized = serializeTransaction(txn, format);
 
     printlnRenderable(renderable`Append to ${new Stylable(distFile).bold(true)}:`);

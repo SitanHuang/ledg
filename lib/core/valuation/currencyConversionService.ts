@@ -168,7 +168,8 @@ export class CurrencyConversionService {
     let lo = 0, hi = arr.length;
     while (lo < hi) {
       const mid = Math.floor((lo + hi) / 2);
-      if (arr[mid].timestamp < timestamp) {
+      // Insert after prices with the same time, so the last one declared wins
+      if (arr[mid].timestamp <= timestamp) {
         lo = mid + 1;
       } else {
         hi = mid;

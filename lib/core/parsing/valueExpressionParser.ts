@@ -179,13 +179,14 @@ export class ValueExpressionParser {
 
         currencyStr = currencyMatch[0];
 
-        const rest = part.slice(currencyStr.length).trim();
+        let rest = part.slice(currencyStr.length).trim();
         if (!rest) {
           return new AmountParseError(`Missing quantity after currency in "${part}"`, input);
         }
 
-        if (currencyStr.endsWith("+")) {
-          // a "+" sign at the end of <currency> should stick with the quantity
+        if (currencyStr.endsWith("+") || currencyStr.endsWith("-")) {
+          // a sign at the end of <currency> belongs to the quantity, as in "$-5"
+          if (currencyStr.endsWith("-")) rest = "-" + rest;
           currencyStr = currencyStr.substring(0, currencyStr.length - 1);
         }
 

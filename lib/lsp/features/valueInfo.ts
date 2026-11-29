@@ -47,7 +47,7 @@ export function hoverValue(
 
   const contents = span.kind === "amount" ?
     describeAmount(value, policy) :
-    describeAssertion(value, findAssertion(journal, context.path, lineNumber, span.directive), journal, policy);
+    describeAssertion(value, findAssertion(journal, context.path, lineNumber, lines[lineNumber], span.directive), journal, policy);
 
   return {
     contents: { kind: "markdown", value: contents.join("\n\n") },
@@ -120,11 +120,14 @@ function describeAssertion(
  * The account and position of the compiled balance assertion at a line of
  * the document, if the journal has one there.
  */
-function findAssertion(journal: Journal, path: string, lineNumber: number, directive: boolean) {
+function findAssertion(journal: Journal, path: string, lineNumber: number, line: string, directive: boolean) {
   let found: CompiledAssertion | undefined;
 
+  // The journal can be older than the document; a line that has changed since
+  // is not the one it compiled
   const isAt = (source: unknown) =>
-    source instanceof InputStreamSourceDescriptor && source.filePath === path && source.lineStart === lineNumber;
+    source instanceof InputStreamSourceDescriptor && source.filePath === path && source.lineStart === lineNumber &&
+    source.sourceText.split(/\r?\n/)[0] === line;
 
   journal.transactionStore.iterateAll((transaction) => {
     if (directive) {

@@ -27,7 +27,8 @@ endif
 
 augroup ledg_buffer
   autocmd! * <buffer>
-  autocmd BufWritePre <buffer> :%s/\s\+$//e
+  " Keeps the cursor and scroll position while trailing whitespace is removed
+  autocmd BufWritePre <buffer> let s:view = winsaveview() | keeppatterns %s/\s\+$//e | call winrestview(s:view)
 augroup END
 
 func! Eatchar(pat)
@@ -35,10 +36,22 @@ func! Eatchar(pat)
    return (c =~ a:pat) ? '' : c
 endfunc
 
-iabb <silent> <buffer> 20 <C-R>=strftime("%Y-%m-%d")<CR>
-abb <buffer> virt <space><space>;virt:true<CR><c-r>=Eatchar('\s')<cr>
-abb <buffer> tags <space><space>;tags:"<c-r>=Eatchar('\s')<cr>
-abb <buffer> payee <space><space>;payee:"<c-r>=Eatchar('\s')<cr>
+" Abbreviations expand only as the first word of a line, so an amount of 20
+" or a description with "tags" in it stays as typed
+function! s:Expand(word, text, eat) abort
+  if getline('.')[: col('.') - 2] !~# '^\s*' . a:word . '$'
+    return a:word
+  endif
+  if a:eat
+    call getchar(0)
+  endif
+  return a:text
+endfunction
+
+iabb <silent> <buffer> <expr> 20 <SID>Expand('20', strftime('%Y-%m-%d'), 0)
+iabb <silent> <buffer> <expr> virt <SID>Expand('virt', "  ;virt:true\<CR>", 1)
+iabb <silent> <buffer> <expr> tags <SID>Expand('tags', '  ;tags:"', 1)
+iabb <silent> <buffer> <expr> payee <SID>Expand('payee', '  ;payee:"', 1)
 " iabb <silent> <buffer> i i <C-R>=strftime("%Y-%m-%d %T")<CR>
 " iabb <silent> <buffer> o o <C-R>=strftime("%Y-%m-%d %T")<CR><CR><c-r>=Eatchar('\s')<cr>
 " iabb <silent> <buffer> O O <C-R>=strftime("%Y-%m-%d %T")<CR><CR><c-r>=Eatchar('\s')<cr>

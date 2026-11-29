@@ -125,4 +125,25 @@ include inc2.ledg
       ];
       expect(getErrorMessages(await parseSrc(src, journal))).toMatch("Account closing directives cannot have an auxiliary date");
     });
+
+  it('uses the price declared last when two have the same time', async () => {
+    const journal = Journal.create();
+    expect(isOk(await parseSrc(['P 2040-01-01 USD 2 CNY', 'P 2040-01-01 USD 3 CNY'], journal))).toBe(true);
+    const currency = (code: string) => journal.currencyProvider.getOrCreateCurrencyById(code);
+    expect(journal.currencyConversionService.resolveConversion(currency('USD'), currency('CNY'), Date.parse('2040-01-02Z'))?.toString())
+      .toBe('3.0');
+  });
+
+  it('reads a sign after the currency as part of the quantity', async () => {
+    const journal = Journal.create();
+    expect(isOk(await parseSrc(['P 2040-01-01 USD $-5'], journal))).toBe(true);
+    const currency = (code: string) => journal.currencyProvider.getOrCreateCurrencyById(code);
+    expect(journal.currencyConversionService.resolveConversion(currency('USD'), currency('$'), Date.parse('2040-01-02Z'))?.toString())
+      .toBe('-5.0');
+  });
+
+  it('locates a price directive error at its line', async () => {
+    const result = await parseSrc(['2040-01-01 open Asset.Cash', 'P 2040-01-01 USD 2 CNY + 3 EUR']);
+    expect(getErrorMessages(result as Error)).toMatch(/\(Line 1\)\nP 2040/);
+  });
 });

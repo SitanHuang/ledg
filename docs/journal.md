@@ -303,6 +303,8 @@ include years/**/*.ledg
 include prices/*.ledg
 ```
 
+A file ending in `.budgets.ledg2` is read as a [budget file](budgets.md).
+
 ## Order of entries
 
 ledg reads every file first, then processes transactions in chronological

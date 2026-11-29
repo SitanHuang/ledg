@@ -212,6 +212,14 @@ describe('LedgLanguageServer', () => {
     await cleared;
   });
 
+  it('ignores documents that are not files', async () => {
+    client.notify('textDocument/didOpen', { textDocument: { uri: 'untitled:Untitled-1', languageId: 'ledg', version: 1, text: '2024-01-01 x' } });
+    const hover = await client.request('textDocument/hover', {
+      textDocument: { uri: 'untitled:Untitled-1' }, position: { line: 0, character: 1 },
+    });
+    expect(hover).toBeNull();
+  });
+
   it("goes to an account's open directive", async () => {
     const locations = await client.request<Location[]>('textDocument/definition', {
       textDocument: { uri: pathToUri(JAN) }, position: { line: 2, character: 4 },
@@ -235,5 +243,118 @@ describe('LedgLanguageServer', () => {
 
     const { diagnostics: [diagnostic] } = await diagnostics;
     expect(diagnostic.message).toBe('Not included by main.ledg; this file is not checked.');
+  });
+});
+
+describe('LedgLanguageServer with budget files', () => {
+  const BUDGET_DIR = resolve('~testout/LedgLanguageServerBudgets/');
+  const BOOK = resolve(BUDGET_DIR, 'book.ledg');
+  const BUDGET = resolve(BUDGET_DIR, 'home.budgets.ledg2');
+  const BUFFER = [
+    '[Buffer]',
+    'from = 2024-01-01',
+    'to = 2024-02-01',
+    'currency = USD',
+    'Expense.Food = 100',
+    '',
+  ].join('\n');
+
+  const client = new TestClient();
+  let server: LedgLanguageServer;
+  let exitCode: Promise<number>;
+
+  beforeAll(async () => {
+    mkdirSync(BUDGET_DIR, { recursive: true });
+    writeFileSync(BOOK, [
+      '2024-01-01 open Asset.Cash',
+      '2024-01-01 open Expense.Food',
+      '2024-01-02 Groceries',
+      '  \tExpense.Food\t12 USD',
+      '  \tAsset.Cash',
+      'include home.budgets.ledg2',
+      '',
+    ].join('\n'));
+    // the saved file differs from the editor's buffer
+    writeFileSync(BUDGET, '[Disk]\nfrom = 2024-01-01\nto = 2024-02-01\ncurrency = USD\n');
+
+    server = new LedgLanguageServer({
+      input: client.toServer,
+      output: client.fromServer,
+      resolveBook: () => BOOK,
+      createJournal: () => Journal.create(),
+      amountDisplayPolicy: new AmountDisplayPolicy(Journal.create().currencyProvider),
+      dateFormat: new DateFormat(),
+      reloadDelayMs: 10,
+      parseBudgetOptions: (base, text) => base.copy().withAccount(text.replace(/^-a /, '')) as typeof base,
+    });
+    exitCode = server.listen();
+
+    await client.request('initialize', { rootUri: null });
+    client.notify('initialized', {});
+    client.notify('textDocument/didOpen', {
+      textDocument: { uri: pathToUri(BUDGET), languageId: 'ledgbudget', version: 1, text: BUFFER },
+    });
+  });
+
+  afterAll(async () => {
+    await client.request('shutdown');
+    client.notify('exit');
+    expect(await exitCode).toBe(0);
+  });
+
+  const hover = (line: number, character: number) => client.request<Hover | null>('textDocument/hover', {
+    textDocument: { uri: pathToUri(BUDGET) }, position: { line, character },
+  });
+
+  it('completes settings, trackers and accounts of the book in a budget file', async () => {
+    let labels: string[] = [];
+    for (let attempt = 0; attempt < 100 && !labels.includes('Expense'); attempt++) {
+      labels = (await client.completion(BUDGET, 5, 0))?.items.map(item => item.label) ?? [];
+      if (!labels.includes('Expense')) await new Promise(wake => setTimeout(wake, 20));
+    }
+    expect(labels).toEqual(expect.arrayContaining(['from', 'period', 'goal', 'limit', 'Asset', 'Expense']));
+  });
+
+  it("shows a budget from the editor's buffer on hover", async () => {
+    const result = await hover(0, 3);
+    expect(result?.contents.value).toBe(
+      '**Buffer**\n\n2024-01-01 to 2024-01-31, ended\n\n- Expense: `12.00 USD` of `100.00 USD` (12%)',
+    );
+  });
+
+  it('reports budget errors live, at the line in the budget file', async () => {
+    const diagnostics = client.nextDiagnostics(BUDGET);
+    client.change(BUDGET, 2, BUFFER.replace('Expense.Food = 100', 'Expense.Nope = 100'));
+
+    const { diagnostics: [diagnostic] } = await diagnostics;
+    expect(diagnostic.range.start.line).toBe(4);
+    expect(diagnostic.message).toMatch(/^Account "Expense\.Nope" does not exist\. Keys other than "period", .* are account names\.$/);
+
+    const cleared = client.nextDiagnostics(BUDGET);
+    client.change(BUDGET, 3, BUFFER);
+    expect((await cleared).diagnostics).toEqual([]);
+  });
+
+  it('reports syntax errors in a budget file at their line', async () => {
+    const diagnostics = client.nextDiagnostics(BUDGET);
+    client.change(BUDGET, 4, BUFFER.replace('to = 2024-02-01', 'to 2024-02-01'));
+
+    const { diagnostics: [diagnostic] } = await diagnostics;
+    expect(diagnostic.range.start.line).toBe(2);
+    expect(diagnostic.message).toBe('Expected "key = value" or "[Budget name]".');
+
+    const cleared = client.nextDiagnostics(BUDGET);
+    client.change(BUDGET, 5, BUFFER);
+    await cleared;
+  });
+
+  it('formats a budget file without turning aligned keys into postings', async () => {
+    const text = '[Buffer]\nfrom = 2024-01-01\nto = 2024-02-01   \ncurrency = USD\n  Expense.Food    = 100\n';
+    client.change(BUDGET, 6, text);
+
+    const edits = await client.request<{ range: unknown, newText: string }[]>('textDocument/formatting', {
+      textDocument: { uri: pathToUri(BUDGET) }, options: { tabSize: 2, insertSpaces: true },
+    });
+    expect(edits.map(edit => edit.newText)).toEqual(['to = 2024-02-01']);
   });
 });

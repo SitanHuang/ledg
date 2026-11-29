@@ -1168,4 +1168,38 @@ describe.sequential('Integration: MultiperiodTreeAggregator', () => {
       ].join("\n"));
     });
   });
+
+  describe('Set 4: accounts with the same names', () => {
+    beforeEach(async () => {
+      journal = Journal.create();
+      expect(await parseSrc([
+        '2020-01-01 open Asset.Bank.Cash',
+        '2020-01-01 open Asset.Wallet.Cash',
+        '2020-01-01 open Equity.Open',
+        '2020-01-01 open Expense.Car.Gas.Premium',
+        '2020-01-01 open Expense.Food',
+        '2021-01-01 opening',
+        '  \tAsset.Bank.Cash\t100 $',
+        '  \tAsset.Wallet.Cash\t20 $',
+        '  \tExpense.Car.Gas.Premium\t1000 $',
+        '  \tExpense.Food\t10 $',
+        '  \tEquity.Open',
+      ], journal)).toBe(Ok);
+    });
+
+    const policy = () => new ReportPolicy()
+      .withReportFrom(Date.parse('2021-01-01Z'))
+      .withReportTo(Date.parse('2021-02-01Z'))
+      .withReportPeriodInterval(0, 1, 0)
+      .withHideZero(true);
+
+    it('adds up accounts that min depth strips to the same name', async () => {
+      expect(getCSV(journal, policy().withAccount('asset.**').withMinDepth(3), 0)).toContain('"Cash","1","120 $"');
+    });
+
+    it('sorts a tree by the totals of whole branches', async () => {
+      expect(getCSV(journal, policy().withAccount('exp.**').withTree(true).withSortStrategy('desc'), 0).split('\n').slice(1).map(row => row.split(',')[0]))
+        .toEqual(['"Expense"', '"Car"', '"Gas"', '"Premium"', '"Food"']);
+    });
+  });
 });

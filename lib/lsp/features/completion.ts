@@ -31,6 +31,15 @@ export function completeAccount(
   const span = accountBeingTyped(line, character);
   if (!span) return null;
 
+  return completeAccountSpan(span, lineNumber, source);
+}
+
+/** Completes the account typed in `span`; see {@link completeAccount}. */
+export function completeAccountSpan(
+  span: AccountSpan,
+  lineNumber: number,
+  source: AccountCompletionSource,
+): CompletionList {
   const literal = literalItems(span, lineNumber, source);
   const literalPaths = new Set(literal.map(item => item.detail));
 

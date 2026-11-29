@@ -84,4 +84,16 @@ describe('AccountGlob', () => {
     expect(match('Exp*.Sal', 'expense.Salary')).toBe(true);
     expect(match('exp*.sal', 'EXpENSE.SALARY')).toBe(true);
   });
+
+  it('matches regular expression characters literally', () => {
+    expect(match('exp.c++', 'Expense.C++Books')).toBe(true);
+    expect(match('exp.(', 'Expense.(Old)')).toBe(true);
+  });
+
+  it('matches either side of "|" against the whole account', () => {
+    expect(match('asset|exp.food', 'Asset')).toBe(true);
+    expect(match('asset|exp.food', 'Expense.Food')).toBe(true);
+    expect(match('asset|exp.food', 'Asset.Checking')).toBe(false);
+    expect(match('asset|exp.food', 'Expense.Food.Out')).toBe(false);
+  });
 });

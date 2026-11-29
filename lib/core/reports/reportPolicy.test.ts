@@ -121,6 +121,22 @@ describe('ReportPolicy - month interval accuracy', () => {
   });
 });
 
+describe('ReportPolicy - month ends', () => {
+  it('starts monthly buckets from the 31st on the last day of shorter months, without drifting', () => {
+    const periods = buildPolicy('2025-01-31T00:00:00', '2025-05-31T00:00:00', new ReportPeriodInterval(0, 1, 0)).periods();
+    expect(periods.map(p => new Date(p.from!).toISOString().slice(0, 10))).toEqual([
+      '2025-01-31', '2025-02-28', '2025-03-31', '2025-04-30',
+    ]);
+  });
+
+  it('keeps Feb 29 anchors on the 28th in common years, and on the 29th in leap years', () => {
+    const periods = buildPolicy('2024-02-29T00:00:00', '2028-03-01T00:00:00', new ReportPeriodInterval(0, 0, 1)).periods();
+    expect(periods.map(p => new Date(p.from!).toISOString().slice(0, 10))).toEqual([
+      '2024-02-29', '2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29',
+    ]);
+  });
+});
+
 describe('ReportPolicy - year interval accuracy', () => {
   it('creates 2-year buckets correctly', () => {
     const rp = buildPolicy('2000-01-01', '2006-01-01', new ReportPeriodInterval(0, 0, 2));

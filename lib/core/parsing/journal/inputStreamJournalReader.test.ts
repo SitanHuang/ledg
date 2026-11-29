@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { afterAll, describe, expect, it } from 'vitest';
 import { TransactionBuilder } from '../../accounting/transaction.ts';
 import { isOk, Ok } from '../../types.ts';
+import { getErrorMessages } from '../../utils/debugErrorTools.ts';
 import { InputStreamJournalReader, InputStreamJournalReaderParseError, InputStreamSourceDescriptor } from './inputStreamJournalReader.ts';
 
 async function readAll(reader: InputStreamJournalReader) {
@@ -120,6 +121,35 @@ describe('InputStreamJournalReader (Empty transactions & events only)', () => {
     expect(txns[7].accountOpened).toBeUndefined();
     expect(txns[8].accountOpened).toEqual("Expense.asdf");
     expect(txns[8].id).toEqual("zzffddee");
+  });
+});
+
+describe('InputStreamJournalReader (dates and keywords)', () => {
+  const read = (lines: string[]) => readAll(InputStreamJournalReader.fromString(lines.join('\n')));
+
+  it.each([
+    ['2024-02-30 lunch', /not a valid ISO date/],
+    ['2024-13-01 lunch', /not a valid ISO date/],
+    ['2024-01-01 25:00:00 lunch', /Date or time is not valid/],
+    ['2024-01-01 12:00 lunch', /HH:MM:SS/],
+    ['2024-01-01lunch', /followed by a space/],
+    ['2024-01-01=2024-02-30 lunch', /Auxiliary date/],
+    ['P 2024-02-30 USD 2 EUR', /not a valid ISO date/],
+  ])('rejects %s', async (line, message) => {
+    await expect(read([line])).rejects.toThrow(message);
+  });
+
+  it('reads year 0000 and leap days', async () => {
+    const txns = await read(['0000-01-01 start', '2024-02-29T12:00:00 leap']);
+    expect(new Date(txns[0].date!).getUTCFullYear()).toBe(0);
+    expect(txns[1].date).toBe(Date.parse('2024-02-29T12:00:00Z'));
+  });
+
+  it('reads "event" only as a whole word', async () => {
+    const txns = await read(['2024-01-01 eventful lunch', '2024-01-02 event trip Paris']);
+    expect(txns[0].description).toBe('eventful lunch');
+    expect(txns[0].metadata.event).toBeUndefined();
+    expect(txns[1].metadata.event).toBe('trip');
   });
 });
 
@@ -287,6 +317,30 @@ include ./**/inc*.ledg
       'txn inc2',
       'txn main',
     ]);
+  });
+
+  it('rejects a file that includes itself, directly or through another file', async () => {
+    const dir = '~testout/InputStreamJournalReader.cycle';
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'self.ledg'), 'include self.ledg\n');
+    writeFileSync(join(dir, 'a.ledg'), 'include b.ledg\n');
+    writeFileSync(join(dir, 'b.ledg'), 'include a.ledg\n');
+
+    for (const file of ['self.ledg', 'a.ledg']) {
+      const reader = new InputStreamJournalReader({ filePath: join(dir, file), sourceModifiable: false });
+      const error = await readAll(reader).catch(e => e);
+      expect(getErrorMessages(error)).toMatch(/includes itself/);
+    }
+  });
+
+  it('skips the including files when a glob matches them', async () => {
+    const dir = '~testout/InputStreamJournalReader.cycleGlob';
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'main.ledg'), 'include *.ledg\n2024-01-01 main\n');
+    writeFileSync(join(dir, 'other.ledg'), 'include *.ledg\n2024-01-02 other\n');
+
+    const reader = new InputStreamJournalReader({ filePath: join(dir, 'main.ledg'), sourceModifiable: false });
+    expect((await readAll(reader)).map(t => t.description)).toEqual(['other', 'main']);
   });
 
   it('throws when a glob pattern matches no files', async () => {

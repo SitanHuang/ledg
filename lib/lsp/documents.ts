@@ -12,6 +12,10 @@ export interface TextDocument {
   readonly lines: readonly string[];
 }
 
+function isFileUri(uri: DocumentUri): boolean {
+  return uri.startsWith("file:");
+}
+
 export function uriToPath(uri: DocumentUri): string {
   return resolve(fileURLToPath(uri));
 }
@@ -27,7 +31,9 @@ export function pathToUri(path: string): DocumentUri {
 export class TextDocuments {
   private readonly byPath = new Map<string, TextDocument>();
 
-  open(uri: DocumentUri, version: number, text: string): TextDocument {
+  /** Only files belong to a book; other documents, such as "untitled:", are ignored. */
+  open(uri: DocumentUri, version: number, text: string): TextDocument | undefined {
+    if (!isFileUri(uri)) return undefined;
     const path = uriToPath(uri);
     const document = { uri, path, version, text, lines: text.split(/\r\n|\r|\n/) };
     this.byPath.set(path, document);
@@ -35,11 +41,11 @@ export class TextDocuments {
   }
 
   close(uri: DocumentUri): void {
-    this.byPath.delete(uriToPath(uri));
+    if (isFileUri(uri)) this.byPath.delete(uriToPath(uri));
   }
 
   get(uri: DocumentUri): TextDocument | undefined {
-    return this.byPath.get(uriToPath(uri));
+    return isFileUri(uri) ? this.byPath.get(uriToPath(uri)) : undefined;
   }
 
   getByPath(path: string): TextDocument | undefined {

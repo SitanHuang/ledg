@@ -8,6 +8,7 @@ financial records in text files, and ledg's job is to validate them and produce 
 
 **[Manual](docs/README.md)**: [getting started](docs/getting-started.md) ·
 [journal format](docs/journal.md) · [balance assertions](docs/balance-assertions.md) ·
+[budgets](docs/budgets.md) ·
 [reports](docs/reports.md) · [configuration](docs/configuration.md) ·
 [editors](docs/editors.md)
 
@@ -30,6 +31,7 @@ v2's. See the [breaking changes from v1 to v2](https://github.com/SitanHuang/led
 - **Chronological processing.** Transactions are processed by date rather than by parse order for working with multi-file journals.
 - **[Balance assertions](docs/balance-assertions.md)**, on postings
   (`-10 USD = 500 USD`) and as `assert` directives.
+- **Powerful built-in [budgeting](docs/budgets.md)** with per-account budgets, goal and limit trackers on any query, and projections. See the [screenshot](#budgets).
 - **Powerful built-in reports** such as income statements, balance sheets, in-terminal plotting, and more. See [Screenshots](#screenshots).
 - **Editor support**, with plugins for Vim and VS Code.
 - **Account life cycle management**
@@ -142,7 +144,7 @@ include ./prices/**/*.ledg
 
 - [ ] re-implement the v1 batch editing commands, with scoped edits per the v2 spec
 - [ ] recurring transaction generators
-- [ ] budgets and trackers
+- [x] budgets and trackers
 - [x] explicit balance assertions
 - [ ] more value expression functions; only `floor`, `round` and `ceil` exist so far
   - `evaluate`, to convert an amount into another currency
@@ -151,6 +153,12 @@ include ./prices/**/*.ledg
 ## Screenshots
 
 *The numbers in these reports and plots were made up for testing.*
+
+### Budgets
+
+![budget command](assets/budget.png)
+
+### Reports
 
 ![plotting & query engine](assets/burn.png)
 ![incomestatement reports](assets/is.png)
