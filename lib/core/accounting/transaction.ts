@@ -202,8 +202,8 @@ export class TransactionBuilder extends LedgObjectBuilder<Transaction> {
     const postings: Posting[] = new Array(this.postingBuilders.length);
     for (let i = 0;i < this.postingBuilders.length;i++) {
 
-      // At this point, each PostingBuilder is buildable with transaction ID assigned
-      postings[i] = this.postingBuilders[i].build() as Posting;
+      // isBuildable() above has checked each PostingBuilder, transaction ID included
+      postings[i] = this.postingBuilders[i].buildChecked();
     }
 
     this.result = new Transaction(

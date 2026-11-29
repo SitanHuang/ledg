@@ -193,6 +193,16 @@ export class PostingBuilder extends LedgObjectBuilder<Posting> {
     if (!isOk(buildable))
       return buildable;
 
+    return this.buildChecked();
+  }
+
+  /**
+   * Builds the posting without running isBuildable() again. Call it only after
+   * isBuildable() returns Ok, which also assigns the account.
+   * TransactionBuilder.build() uses it because its own isBuildable() has
+   * checked every posting.
+   */
+  buildChecked(): Posting {
     return this.result = new Posting(
       this.id!,
       this.date!,
