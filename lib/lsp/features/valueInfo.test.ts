@@ -93,6 +93,15 @@ describe('hoverValue', () => {
     expect(value?.contents.value).toBe('**Balance assertion**\n\nExpected `3.00 USD`');
   });
 
+  it('ignores an assertion compiled from a line that has changed since', async () => {
+    const journal = await load(BOOK);
+    const policy = new AmountDisplayPolicy(journal.currencyProvider);
+    const edited = [...BOOK];
+    edited[6] = '2024-01-04 assert b = 3 USD';
+    const value = hoverValue(edited, 6, 22, { journal, amountDisplayPolicy: policy, path: PATH });
+    expect(value?.contents.value).toBe('**Balance assertion**\n\nExpected `3.00 USD`');
+  });
+
   it('is empty outside amounts and for invalid expressions', async () => {
     expect(await hover(BOOK, 3, 4)).toBeUndefined();
     expect(await hover([...BOOK, '  \ta\t(1 +'], BOOK.length, 6)).toBeUndefined();
