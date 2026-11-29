@@ -4,6 +4,7 @@ import { Journal } from "../../core/data/journal.ts";
 import { InputStreamSourceDescriptor } from "../../core/parsing/journal/inputStreamJournalReader.ts";
 import { DateFormat } from "../../core/reports/dateFormat.ts";
 import { isSome, timestamp } from "../../core/types.ts";
+import { toUTCMidnight } from "../../core/utils/dateUtils.ts";
 import { AmountDisplayPolicy } from "../../render/amount.ts";
 import { pathToUri } from "../documents.ts";
 import { Hover, Location, range } from "../protocol/types.ts";
@@ -38,7 +39,8 @@ export function hoverAccount(
   }
 
   const date: timestamp | undefined = span.inPosting ? transactionDateAt(lines, lineNumber) : undefined;
-  const through = date === undefined ? Infinity : date + DAY;
+  // Through the end of the transaction's day, whatever its time
+  const through = date === undefined ? Infinity : toUTCMidnight(date) + DAY;
 
   let balance = Amount.ZERO;
   journal.transactionStore.iteratePostingsByAccount(account, (posting) => {
