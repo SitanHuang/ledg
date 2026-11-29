@@ -366,7 +366,7 @@ function addToDateClamped(d: Date, years: number, months: number): Date {
   const totalMonths = d.getUTCFullYear() * 12 + d.getUTCMonth() + years * 12 + months;
   const year = Math.floor(totalMonths / 12);
   const month = totalMonths - year * 12;
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const lastDay = daysInMonth(year, month);
 
   const nd = new Date(d.getTime());
   nd.setUTCFullYear(year, month, Math.min(d.getUTCDate(), lastDay));
@@ -514,4 +514,13 @@ class BoundedPeriodIndexer implements PeriodIndexer {
 
     return -1;
   }
+}
+
+/**
+ * The number of days in a month (0 to 11), computed rather than taken from
+ * Date.UTC, since it reads years 0 to 99 as 1900 to 1999.
+ */
+function daysInMonth(year: number, month: number): number {
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return month === 1 ? (leap ? 29 : 28) : [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month];
 }

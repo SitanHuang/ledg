@@ -19,7 +19,8 @@ export function parseSmartDate(date: string): Result<timestamp> {
   // ISO dates and times need no Sugar, which is slow to load
   if (/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(date)) {
     const iso = parseStrictIsoUtc((date.length === 16 ? date + ":00" : date) + "Z");
-    if (!isNaN(iso)) return iso;
+    // An impossible date, such as Feb 30, is an error rather than a date in March
+    return isNaN(iso) ? new SmartDateParseError(`"${date}" is not a valid date.`) : iso;
   }
 
   const result = sugar().Date.create(date).getTime();
@@ -43,7 +44,7 @@ export function relabelLocalDateAsUtc(date: Date): timestamp {
   const milliseconds = date.getMilliseconds().toString().padStart(3, '0');
 
   // We use this bc the year argument in Date.UTC is funky
-  const utcIso = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}.${milliseconds}Z`;
+  const utcIso = `${String(year).padStart(4, "0")}-${month}-${day}T${hours}:${minutes}:${seconds}.${milliseconds}Z`;
 
   return Date.parse(utcIso);
 }
@@ -63,10 +64,12 @@ export function getUTCTodayMidnight(): timestamp {
 }
 
 export function toUTCMidnight(ts: timestamp | Date): timestamp {
-  const date = ts instanceof Date ? ts : new Date(ts);
-
-  return Date.parse(toUTCDateString(date) + ' 00:00:00Z');
+  const time = ts instanceof Date ? ts.getTime() : ts;
+  // By arithmetic, since parsing the date text back misreads years below 100
+  return time - (((time % DAY_MS) + DAY_MS) % DAY_MS);
 }
+
+const DAY_MS = 86_400_000;
 
 export function toUTCDateString(ts: timestamp | Date) {
   const date = ts instanceof Date ? ts : new Date(ts);
@@ -80,7 +83,7 @@ export function toUTCTimeString(ts: timestamp | Date) {
 
 export function toUTCDatetimeString(ts: timestamp | Date) {
   const date = ts instanceof Date ? ts : new Date(ts);
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
+  return `${String(date.getUTCFullYear()).padStart(4, "0")}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 }
 
 export type DateSquashFlag = "y" | "m" | "w" | "d" | "h";
