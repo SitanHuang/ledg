@@ -296,3 +296,19 @@ describe('hoverBudget sums', () => {
     expect(value).not.toContain('Used');
   });
 });
+
+describe('hoverBudget in another file', () => {
+  it('shows nothing for a budget of the same name read from another file', async () => {
+    const journal = await load();
+    const hoverIn = (path: string) => hoverBudget(BUDGETS, 0, 3, {
+      journal,
+      amountDisplayPolicy: new AmountDisplayPolicy(journal.currencyProvider),
+      parseOptions: (base, text) => base.copy().withAccount(text.replace(/^-a /, '')) as ReportPolicy,
+      now: Date.parse('2026-11-16T00:00:00Z'),
+      path,
+    });
+
+    expect(hoverIn('b.budgets.ledg2')).not.toBeNull();
+    expect(hoverIn('draft.budgets.ledg2')).toBeNull();
+  });
+});

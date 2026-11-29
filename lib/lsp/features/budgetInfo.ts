@@ -3,7 +3,9 @@ import { Budget } from "../../core/budget/budget.ts";
 import { BudgetOptionsParser, BudgetReport, BudgetRow, reportBudget } from "../../core/budget/budgetReport.ts";
 import { Journal } from "../../core/data/journal.ts";
 import { Rational } from "../../core/math/rational.ts";
+import { resolve } from "node:path";
 import { lexBudgetLine } from "../../core/parsing/budget/budgetLexer.ts";
+import { InputStreamSourceDescriptor } from "../../core/parsing/journal/inputStreamJournalReader.ts";
 import { ReportPolicy } from "../../core/reports/reportPolicy.ts";
 import { timestamp } from "../../core/types.ts";
 import { isUtcMidnight, toUTCDateString } from "../../core/utils/dateUtils.ts";
@@ -139,12 +141,20 @@ export function hoverBudget(
   };
 }
 
-/** The budget defined by the section that contains `lineNumber`. */
+/**
+ * The budget defined by the section that contains `lineNumber`, if the
+ * journal read it from this document; a budget of the same name in another
+ * file is not this one.
+ */
 function budgetAt(lines: readonly string[], lineNumber: number, context: BudgetHoverContext): Budget | undefined {
   for (let i = lineNumber; i >= 0; i--) {
     const lexed = lexBudgetLine(lines[i]);
     if (!(lexed instanceof Error) && lexed.kind === "section") {
-      return context.journal.budgetStore.get(lexed.name);
+      const budget = context.journal.budgetStore.get(lexed.name);
+      const source = budget?.source;
+      return source instanceof InputStreamSourceDescriptor && resolve(source.filePath) === resolve(context.path) ?
+        budget :
+        undefined;
     }
   }
   return undefined;
