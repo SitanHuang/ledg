@@ -2,7 +2,9 @@ import { isUtcMidnight } from "../utils/dateUtils.ts";
 import { timestamp } from "../types.ts";
 
 export class DateFormat {
-  locale: Intl.LocalesArgument = new Intl.NumberFormat().resolvedOptions().locale;
+  // Undefined is the default locale. Resolving its name would load ICU data at
+  // startup.
+  locale: Intl.LocalesArgument = undefined;
 
   dateFormat = "YYYY-MM-DD";
   datetimeFormat = "YYYY-MM-DD HH:mm:ss";

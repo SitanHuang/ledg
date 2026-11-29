@@ -20,6 +20,7 @@ import { Option, OptionValue } from "../../argparse/option.ts";
 import { ExitCode } from "../../context.ts";
 import { LedgCommand } from "../ledg.ts";
 import { appendFileSync, statSync } from "fs";
+import { compareText } from "../../../core/utils/compareText.ts";
 
 export class AddCommand extends LedgCommand {
 
@@ -253,7 +254,7 @@ export class AddCommand extends LedgCommand {
         new QueryPolicy().withAccount(acc)
       ).compile().queryAccounts(journal).filter(x =>
         accountManager.getAccountStatusByContext(x.identifier, txnBuilder) === ACCOUNT_OPEN
-      ).sort((a, b) => a.identifier.localeCompare(b.identifier));
+      ).sort((a, b) => compareText(a.identifier, b.identifier));
 
       if (accounts.length === 0) {
         const dateStr = serializeTransactionDate(date) + (date2 !== date ? '=' + serializeTransactionDate(date2) : '');

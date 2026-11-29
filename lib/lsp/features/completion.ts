@@ -2,6 +2,7 @@ import { Account } from "../../core/accounting/account.ts";
 import { AccountGlob } from "../../core/reports/query/accountGlob.ts";
 import { CompletionItem, CompletionItemKind, CompletionItemTag, CompletionList, range } from "../protocol/types.ts";
 import { AccountSpan, accountBeingTyped } from "../syntax.ts";
+import { compareText } from "../../core/utils/compareText.ts";
 
 export interface AccountCompletionSource {
   readonly accounts: readonly Account[];
@@ -72,7 +73,7 @@ function literalItems(span: AccountSpan, lineNumber: number, source: AccountComp
     segments.set(path, entry);
   }
 
-  return [...segments].sort(([a], [b]) => a.localeCompare(b)).map(([path, { segment, hasChildren, open }]) => ({
+  return [...segments].sort(([a], [b]) => compareText(a, b)).map(([path, { segment, hasChildren, open }]) => ({
     label: segment,
     kind: hasChildren ? CompletionItemKind.Folder : CompletionItemKind.Field,
     detail: path,

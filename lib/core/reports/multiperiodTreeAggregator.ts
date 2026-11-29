@@ -6,6 +6,7 @@ import { isNone, isOk, Maybe, Ok, Result, timestamp } from "../types.ts";
 import { ValuationPolicy } from "../valuation/policy.ts";
 import { QueryEngineExecutor } from "./query/queryEngineExecutor.ts";
 import { Period, ReportPolicy } from "./reportPolicy.ts";
+import { compareText } from "../utils/compareText.ts";
 
 export class MultiperiodTreeAggregator {
   private periods: readonly Period[];
@@ -499,7 +500,7 @@ export class MultiperiodTreeItem {
 
     if (sortStrategy === "accountId") {
       // "(Upper-level accounts)" is last
-      kids.sort((a, b) => typeof a.trackKey == 'symbol' ? 1 : typeof b.trackKey == 'symbol' ? -1 : a.trackKey!.localeCompare(b.trackKey!))
+      kids.sort((a, b) => typeof a.trackKey == 'symbol' ? 1 : typeof b.trackKey == 'symbol' ? -1 : compareText(a.trackKey!, b.trackKey!))
     } else {
       const asc = sortStrategy === "asc";
       kids.sort((a, b) => {

@@ -1,4 +1,4 @@
-import stringWidth from "string-width";
+import { stringWidth } from "./stringWidth.ts";
 import { Embeddable, RenderFormat } from "./renderable.ts";
 import { escapeCsv, escapeHtml } from "./escape.ts";
 
@@ -11,7 +11,7 @@ export class Span extends Embeddable {
   ) { super(); }
 
   get displayWidth(): number {
-    return stringWidth(this.content, { countAnsiEscapeCodes: false });
+    return stringWidth(this.content);
   }
 
   override render(format: RenderFormat): string {

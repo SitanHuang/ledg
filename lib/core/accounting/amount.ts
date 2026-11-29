@@ -3,6 +3,7 @@ import { Rational, RationalFormatOptions } from "../math/rational.ts";
 import { Optional, None, isNone } from "../types.ts";
 import { ValuationPolicy } from "../valuation/policy.ts";
 import { CurrencyConversionService } from "../valuation/currencyConversionService.ts";
+import { compareText } from "../utils/compareText.ts";
 
 export type CurrencyCodeDiplayLocation = 'left' | 'right' | 'none';
 
@@ -447,7 +448,7 @@ export class Amount {
 
     // Deterministic traversal order (important for stable ordering).
     const keys = Array.from(keysSet);
-    keys.sort((a, b) => a.localeCompare(b)); // radix‑sort–like speed for short ASCII ids.
+    keys.sort(compareText); // radix‑sort–like speed for short ASCII ids.
 
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];

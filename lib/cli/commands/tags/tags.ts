@@ -7,6 +7,7 @@ import { ArgParseError, Positionals } from "../../argparse/argparse.ts";
 import { Option, OptionValue } from "../../argparse/option.ts";
 import { DEBUG } from "../../context.ts";
 import { QueryCommand } from "../query.ts";
+import { compareText } from "../../../core/utils/compareText.ts";
 
 export class TagsCommand extends QueryCommand {
 
@@ -103,7 +104,7 @@ export class TagsCommand extends QueryCommand {
       this.countVal === "txn" ? "Txns" : "Postings"
     ], { header: true });
 
-    Array.from(aggr.entries()).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0])).forEach(row => {
+    Array.from(aggr.entries()).sort((a, b) => (b[1] - a[1]) || compareText(a[0], b[0])).forEach(row => {
       table.addRow(row.map(String));
     });
 

@@ -12,6 +12,7 @@ import { Currency } from "../valuation/currency.ts";
 import { ValuationPolicy } from "../valuation/policy.ts";
 import { Budget, BudgetWindow, TrackerKind } from "./budget.ts";
 import { BudgetResolutionError, plainMessage, TRACKER_REFERENCE } from "./budgetResolver.ts";
+import { compareText } from "../utils/compareText.ts";
 
 export type BudgetStatus = "good" | "warn" | "bad" | "neutral";
 export type PaceUnit = "day" | "week" | "month";
@@ -142,7 +143,7 @@ export function computeBudgetReport(
     // Sorted by name. A balance's accounts have no baseline of their own, so they are not projected
     const subaccounts = [...byAccount]
       .filter(([, value]) => !value.isZero())
-      .sort(([a], [b]) => a.identifier.localeCompare(b.identifier))
+      .sort(([a], [b]) => compareText(a.identifier, b.identifier))
       .map(([account, value]) => {
         const sub = row("track", account.identifier, tracker.currency, ZERO, ZERO, value, pace, { depth: 1, budgeted: false, account });
         return cumulative ? { ...sub, projected: undefined } : sub;
@@ -446,9 +447,9 @@ function accountRows(
         depth: node.depth, budgeted: !!node.own, account: node.account, projected: projections.get(node),
       }));
     }
-    [...node.children].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
+    [...node.children].sort((a, b) => compareText(a.id, b.id)).forEach(visit);
   };
-  [...roots].sort((a, b) => a.id.localeCompare(b.id)).forEach(visit);
+  [...roots].sort((a, b) => compareText(a.id, b.id)).forEach(visit);
 
   return rows;
 }
