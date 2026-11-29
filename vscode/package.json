@@ -2,7 +2,7 @@
   "name": "ledg",
   "displayName": "ledg",
   "description": "Syntax highlighting, live diagnostics, balance assertions and account completion for ledg journals.",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "SitanHuang",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
