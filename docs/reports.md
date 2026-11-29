@@ -74,9 +74,12 @@ cover the whole name.
 | `..amz` | three-level accounts whose last level contains `a`, `m`, `z` |
 | `*card` | accounts at any depth whose last level contains `c`, `a`, `r`, `d` |
 | `{asset,liab}.` | accounts one level below `Asset` or `Liability` |
+| `exp.food\|inc.sl` | `Expense.Food` and `Income.Salary` |
 
 `*` matches any characters, including dots, so it spans levels. `{a,b}`
-matches either text exactly. Escape a special character with `\`, as in
+matches either text exactly. `|` separates whole patterns, and an account
+matching any of them is included. Other characters, such as `+` or `(`,
+match themselves. Escape a special character with `\`, as in
 `acc\*.cash`.
 
 Two prefixes switch to other kinds of matching:

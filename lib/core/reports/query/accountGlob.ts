@@ -91,7 +91,10 @@ export class AccountGlob {
 
         case Account.DELIMITER: rx += '[^' + Account.DELIMITER + ']*?\\' + Account.DELIMITER; break; // literal dot
 
-        default: rx += '[^' + Account.DELIMITER + ']*?' + c; // regex literal
+        // Alternatives, each matched against the whole account
+        case '|': rx += '[^' + Account.DELIMITER + ']*?$|^'; break;
+
+        default: rx += '[^' + Account.DELIMITER + ']*?' + quot(c); // literal
       }
     }
     rx += '[^' + Account.DELIMITER + ']*?$';
