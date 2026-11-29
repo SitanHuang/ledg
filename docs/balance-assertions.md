@@ -9,11 +9,11 @@ statements, and to find mistakes close to where they were made.
 
 - [Writing assertions](#writing-assertions)
 - [Real, virtual and total balances](#real-virtual-and-total-balances)
-- [What is compared](#what-is-compared)
-- [Which postings count](#which-postings-count)
+- [Comparison](#comparison)
+- [Postings counted](#postings-counted)
 - [Primary and auxiliary dates](#primary-and-auxiliary-dates)
 - [Closing an account](#closing-an-account)
-- [When an assertion fails](#when-an-assertion-fails)
+- [Failed assertions](#failed-assertions)
 - [Compared with hledger](#compared-with-hledger)
 
 ## Writing assertions
@@ -99,9 +99,9 @@ account:
 2024-01-31 assert [Asset.Reserved] = 1500 USD
 ```
 
-## What is compared
+## Comparison
 
-An assertion compares the balance of exactly one account with the expected
+An assertion compares the balance of a single account with the expected
 amount:
 
 - **Single account.** Subaccounts are not included: `assert Asset = 0` says
@@ -109,16 +109,16 @@ amount:
 - **All currencies.** Each currency of the expected amount must match, and
   any other currency the account holds must be zero. If the wallet also holds
   yen, `assert Asset.Wallet = 20 USD` fails.
-- **Exact comparison.** There is no rounding and no tolerance. When postings
-  are calculated, as in `[100 USD] / 3`, the balance can have more decimals
-  than a statement shows; write the expected amount as an expression, or round
-  the postings.
+- **No rounding or tolerance.** When postings are calculated, as in
+  `[100 USD] / 3`, the balance can have more decimals than a statement shows,
+  and so the expected amount should be written as an expression, or the
+  postings rounded.
 - **No conversion.** Prices are not used.
 - **Pending postings** count like any other.
 - **Report options do not apply.** `--real`, `--cleared` and `--pending`
   change reports only, and do not affect assertions.
 
-## Which postings count
+## Postings counted
 
 An assertion is checked at its position in the journal, which is its date and
 time. A posting counts toward it if it is:
@@ -194,7 +194,7 @@ closed until both are zero.
 A posting into the account after the close, including one at the same instant
 read after it, is an error (`Account "Asset.Checking" is closed.`).
 
-## When an assertion fails
+## Failed assertions
 
 ledg reports the assertion's line, the expected and actual balances, their
 difference (balance minus expected), and the last postings that make up the

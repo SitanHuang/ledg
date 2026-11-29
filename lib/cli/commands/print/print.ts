@@ -167,9 +167,9 @@ export class PrintCommand extends QueryCommand {
   }
 }
 /**
- * The number of decimal places, at least 2, that writes `rate` exactly, so
+ * The number of decimal places, at least 2, needed to write `rate` in full, so
  * that printed prices read back the same. A rate whose decimals repeat, such
- * as 1/3, gets 20.
+ * as 1/3, cannot be written in full and gets 20.
  */
 function exactDecimalPlaces(rate: Rational): number {
   let denominator = rate.denominator;

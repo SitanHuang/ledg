@@ -77,7 +77,7 @@ cover the whole name.
 | `exp.food\|inc.sl` | `Expense.Food` and `Income.Salary` |
 
 `*` matches any characters, including dots, so it spans levels. `{a,b}`
-matches either text exactly. `|` separates whole patterns, and an account
+matches either text as written. `|` separates whole patterns, and an account
 matching any of them is included; quote such a pattern in the shell, as in
 `-a 'exp.food|inc.sl'`. Other characters, such as `+` or `(`,
 match themselves. Escape a special character with `\`, as in
@@ -162,7 +162,7 @@ ledg bs -c USD
 | `--inv`, `--invert` | flips signs |
 | `-s`, `--sort` | sorts rows by `accountId`, `asc` or `desc` |
 | `--format` | `ascii` (default), `csv` or `html` |
-| `--dp <n>` | decimal places shown; `inf` shows exact fractions |
+| `--dp <n>` | decimal places shown; `inf` shows amounts as fractions |
 | `--amount-format` | number and currency formats, per currency |
 
 `--amount-format` takes a list of settings, optionally per currency:
@@ -269,7 +269,7 @@ The new transaction is validated as if it were the last one in the whole
 journal. When `--append-to` is used, balance assertions that come later in the
 journal are not rechecked, and so they may fail the next time the journal is
 read. With `--resolve`, amounts are rounded to 10 decimal places when written,
-and so a non-terminating amount such as `[1 USD] / 3` may cause an exact
+and so a non-terminating amount such as `[1 USD] / 3` may cause a
 balance assertion to fail once the journal is read again.
 
 ```sh

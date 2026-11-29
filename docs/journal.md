@@ -122,9 +122,9 @@ written as `[1.13 USD] + [1 USD]`. An expression of scalars alone, such as
 `12 * 3.5`, is evaluated as usual and needs no brackets. An expression that ends
 up as a scalar is an amount in the default currency.
 
-Numbers are exact. `[100 USD] / 3` is exactly one third of 100 USD, and three
-such postings add up to exactly `100 USD`. Hover over an expression in your
-editor to see its value.
+Amounts are stored as fractions without rounding, and so three postings of
+`[100 USD] / 3` add up to `100 USD` rather than `99.99 USD`. Hover over an
+expression in your editor to see its value.
 
 ### Balancing
 
@@ -221,7 +221,7 @@ and can be closed when you stop using it:
 
 - A posting dated before an account is opened, or after it is closed, is an
   error. The check uses both of the posting's dates.
-- An account can only be closed when its balance is exactly zero in every
+- An account can only be closed when its balance is zero in every
   currency, by primary date and by auxiliary date. The closing transaction
   may have postings that bring it to zero:
 
@@ -316,4 +316,4 @@ their `include` lines.
 Where an entry is written therefore matters only among entries at the same
 instant. A balance assertion or `close` counts the postings at its instant that
 were read before it, and a posting at the instant of an `open` must be read
-after it. See [Which postings count](balance-assertions.md#which-postings-count).
+after it. See [Postings counted](balance-assertions.md#postings-counted).

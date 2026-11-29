@@ -2,7 +2,7 @@
 
 A posting line is two spaces, a tab, the account, a tab and the amount. Most
 editors turn tabs into spaces or the other way around, so use one of the
-plugins below; they keep the whitespace exact.
+plugins below, which keep the whitespace as written.
 
 ## VS Code
 
@@ -51,7 +51,7 @@ stands in the current period.
 Any editor with Language Server Protocol support can run `ledg lsp` as a
 language server for files ending in `.ledg`.
 
-## Which journal is compiled
+## Root journal
 
 An editor works on a single file, but errors and balances depend on the whole
 journal. For each file, ledg uses the `file` of the nearest `.ledg2rc` that has

@@ -81,7 +81,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
     name: "display-precision",
     alias: "dp",
     type: "string",
-    description: `Alias for "--amount-format=displayPrecision=<val>". "inf" for exact fractions.`,
+    description: `Alias for "--amount-format=displayPrecision=<val>". "inf" shows amounts as fractions.`,
   });
 
   protected readonly amountFormatOption = new Option({
@@ -97,7 +97,7 @@ export abstract class LedgCommand extends ConfigurableCommand {
       "Modifiers:",
       "- minFractionDigits: (integer) Minimum decimal places displayed.",
       "- groupInterval: (integer) Digit grouping size.",
-      "- displayPrecision: (integer) Maximum decimal places for display. \"inf\" for exact fractions.",
+      "- displayPrecision: (integer) Maximum decimal places for display. \"inf\" shows amounts as fractions.",
       "- currencyCodeLocation: ('left'|'right'|'none') Position of the currency code relative to amount.",
       "- groupSeparator: (string) Separator character between digit groups.",
       "- decimalSeparator: (string) Character used for decimal points.",

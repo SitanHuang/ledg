@@ -215,8 +215,8 @@ ledg budget [NAME...] [options]
 
 Without a name, `ledg budget` reports every budget that includes today (or
 `--at`), and says how many others there are; `--all` reports them too. With a
-name, budgets are matched ignoring case, trying an exact match first, then names
-that start with it, then names that contain it.
+name, budgets are matched ignoring case, trying names equal to it first, then
+names that start with it, then names that contain it.
 
 | option | effect |
 |---|---|
@@ -248,7 +248,7 @@ While a budget runs, the report adds:
   what is left, divided by the time left;
 - **Projected**: where the line ends up if it continues at its pace so far. A
   parent projects as the sum of its children plus its own pace, and a limit
-  used exactly as budgeted, such as rent paid on the 1st, is not projected.
+  used in full, such as rent paid on the 1st, is not projected.
 
 Colors follow the projection. A limit is green when heading to stay within the
 budget, yellow when heading up to 20% over, and red when

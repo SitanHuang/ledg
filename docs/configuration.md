@@ -23,7 +23,7 @@ append-to = inbox.ledg
   (`incomestatement` rather than `is`).
 - Comments start with `#`, `//` or `;`.
 
-## Where ledg looks
+## Load order
 
 ledg reads these files in order, later ones overriding earlier ones:
 
@@ -38,7 +38,7 @@ files.
 Editors use the `file` of the nearest `.ledg2rc` that has one, in the edited
 file's directory or above it, and otherwise the `file` of `~/.ledg2rc`. A
 `.ledg2rc` at the top of a journal's directory tells them which journal to
-compile. See [Editors](editors.md#which-journal-is-compiled).
+compile. See [Editors](editors.md#root-journal).
 
 ## Common settings
 

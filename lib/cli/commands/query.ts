@@ -78,7 +78,7 @@ export abstract class QueryCommand extends LedgCommand {
       '      \\v^(?!Equity)',
       '',
       '  literal mode',
-      '    "!" at the start of a pattern matches the rest exactly as typed.',
+      '    "!" at the start of a pattern matches the rest as typed.',
       '    Example, the account Equity only:',
       '      !Equity',
     ].join("\n")

@@ -29,7 +29,7 @@ export interface BalanceAssertion {
   readonly date2: timestamp;
   readonly order: number;
   readonly index: number;
-  /** Compared exactly on every currency, without conversions. */
+  /** Compared on every currency, without rounding or conversions. */
   readonly expected: Amount;
   readonly source: SourceDescriptor;
 }
@@ -249,7 +249,7 @@ const LONG_PRECISION = 10;
 
 /**
  * Formats an amount without hiding a difference: amounts that do not fit in
- * a few decimal places are shown with more, or as exact fractions.
+ * a few decimal places are shown with more, or as fractions.
  */
 function formatAmount(amount: Amount, format: typeof AMOUNT_FORMAT & { showPlus?: boolean } = AMOUNT_FORMAT): string {
   const fits = (precision: number) =>

@@ -9,9 +9,9 @@ reports. If you have used [hledger](https://hledger.org) or
 
 Its main features:
 
-- **Exact arithmetic.** Amounts are stored as exact fractions, so three
-  postings of `[100 USD] / 3` add up to exactly `100 USD`. Amounts are rounded
-  only when displayed, or where you round them.
+- **Fractional arithmetic.** Amounts are stored as fractions, and so three
+  postings of `[100 USD] / 3` add up to `100 USD` rather than `99.99 USD`.
+  Amounts are rounded only when displayed, or where you round them.
 - **Account life cycle.** An account must be opened before it is posted to,
   and can only be closed when its balance is zero. A misspelled account name
   is reported as an error rather than opened as a new account.
