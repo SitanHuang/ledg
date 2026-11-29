@@ -283,7 +283,7 @@ export class InputStreamJournalReader extends JournalReader {
     const valueExpr = match[4];
 
     const priced = this.onPricing(date, cur1, valueExpr);
-    // Located at this line, like other errors
+    // Report it at this line, like other errors
     return isOk(priced) ? priced :
       this.raiseError(this.currentLine, (priced as Error).message.split("\n")[0].replace(/ \(Line [^)]*\)$/, ""));
   }
@@ -466,10 +466,10 @@ export class InputStreamJournalReader extends JournalReader {
       timestamp = parseStrictIsoUtc(line.substring(0, 19) + 'Z');
       date1End = 19;
       if (isNaN(timestamp)) {
-        return this.raiseError(line, "Time is not valid; times are written HH:MM:SS.");
+        return this.raiseError(line, "Date or time is not valid; write YYYY-MM-DD HH:MM:SS.");
       }
     } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(?!:\d)/.test(line)) {
-      return this.raiseError(line, "Times are written HH:MM:SS.");
+      return this.raiseError(line, "Write times as HH:MM:SS, with seconds.");
     }
 
     if (isNaN(timestamp)) { // fall back to date only
@@ -622,7 +622,7 @@ export class InputStreamJournalReader extends JournalReader {
     // forever; those are skipped, and naming one outright is an error
     const repeated = paths.filter(path => this.ancestors.has(resolve(path)));
     if (repeated.length && !hasMagic(includePath, { windowsPathsNoEscape: process.platform === "win32" })) {
-      this.haltWithError(this.raiseError(this.currentLine, `"${includePath}" is already being read; includes cannot repeat a file.`));
+      this.haltWithError(this.raiseError(this.currentLine, `"${includePath}" includes itself, directly or through other files.`));
       return;
     }
     paths.splice(0, paths.length, ...paths.filter(path => !repeated.includes(path)));

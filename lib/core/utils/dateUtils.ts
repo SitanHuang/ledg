@@ -157,14 +157,14 @@ export function differenceBetweenDates(
 }
 /**
  * Date.parse for "YYYY-MM-DD[THH:MM:SS]Z" that rejects impossible dates and
- * times, which Date.parse silently moves on (e.g. Feb 30 to Mar 1).
+ * times, which Date.parse silently rolls over (Feb 30 to Mar 1).
  */
 export function parseStrictIsoUtc(text: string): timestamp {
   const written = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?Z?$/.exec(text);
   if (!written) return Date.parse(text);
 
-  // As full ISO: "YYYY-MM-DDZ" is not ISO, and Date.parse reads year 0000 in
-  // it as 2000
+  // Parse as full ISO text: "YYYY-MM-DDZ" is not ISO, and Date.parse reads its
+  // year 0000 as 2000
   const ts = Date.parse(`${written[1]}T${written[2] ?? "00:00:00"}Z`);
   if (isNaN(ts)) return ts;
 

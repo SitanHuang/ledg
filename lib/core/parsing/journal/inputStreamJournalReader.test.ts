@@ -130,7 +130,7 @@ describe('InputStreamJournalReader (dates and keywords)', () => {
   it.each([
     ['2024-02-30 lunch', /not a valid ISO date/],
     ['2024-13-01 lunch', /not a valid ISO date/],
-    ['2024-01-01 25:00:00 lunch', /Time is not valid/],
+    ['2024-01-01 25:00:00 lunch', /Date or time is not valid/],
     ['2024-01-01 12:00 lunch', /HH:MM:SS/],
     ['2024-01-01lunch', /followed by a space/],
     ['2024-01-01=2024-02-30 lunch', /Auxiliary date/],
@@ -329,7 +329,7 @@ include ./**/inc*.ledg
     for (const file of ['self.ledg', 'a.ledg']) {
       const reader = new InputStreamJournalReader({ filePath: join(dir, file), sourceModifiable: false });
       const error = await readAll(reader).catch(e => e);
-      expect(getErrorMessages(error)).toMatch(/already being read/);
+      expect(getErrorMessages(error)).toMatch(/includes itself/);
     }
   });
 

@@ -97,7 +97,7 @@ export class DefaultTransactionPipeline implements TransactionProcessor, PriceDi
 
     if (builder.accountOpened) {
       if (isNone(this.accountManager.openAccount(builder.accountOpened, builder.date, builder.insertionOrder))) {
-        return new Error(`Account "${builder.accountOpened}" is already open, or is opened or closed at the same time.`);
+        return new Error(`Account "${builder.accountOpened}" is already open, or another directive opens or closes it at the same time.`);
       }
       return Ok;
     }

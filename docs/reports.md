@@ -78,7 +78,8 @@ cover the whole name.
 
 `*` matches any characters, including dots, so it spans levels. `{a,b}`
 matches either text exactly. `|` separates whole patterns, and an account
-matching any of them is included. Other characters, such as `+` or `(`,
+matching any of them is included; quote such a pattern in the shell, as in
+`-a 'exp.food|inc.sl'`. Other characters, such as `+` or `(`,
 match themselves. Escape a special character with `\`, as in
 `acc\*.cash`.
 
