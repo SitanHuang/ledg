@@ -50,7 +50,9 @@ export class TransactionAutoBalancer {
     const inferredPostingBuilder: PostingBuilder = inferredPosting;
 
     // Slow path: inferred posting exists
-    const balance = this.sumPostingAmounts(postingBuilders).times(Rational.NEGATIVE_ONE);
+    // Real and virtual postings balance separately, as they do when the
+    // transaction is checked
+    const balance = this.sumPostingAmounts(postingBuilders, isVirtual(inferredPostingBuilder)).times(Rational.NEGATIVE_ONE);
 
     // IMPORTANT:
     balance.sourceString = inferredPostingBuilder.getAmountString();
@@ -77,16 +79,19 @@ export class TransactionAutoBalancer {
     return inferredPostingBuilder.withAmount(balance).setModified(`Posting amount is automatically inferred and converted to "${currency.id}".`);
   }
 
-  private sumPostingAmounts(postingBuilders: readonly PostingBuilder[]): Amount {
+  private sumPostingAmounts(postingBuilders: readonly PostingBuilder[], virtual: boolean): Amount {
     let sum = Amount.ZERO;
 
     for (let i = 0; i < postingBuilders.length; i++) {
       const amount = postingBuilders[i].getAmount();
-      if (amount !== undefined) {
+      if (amount !== undefined && isVirtual(postingBuilders[i]) === virtual) {
         sum = sum.plus(amount);
       }
     }
 
     return sum;
   }
+}
+function isVirtual(posting: PostingBuilder): boolean {
+  return posting.metadata.virt === true;
 }

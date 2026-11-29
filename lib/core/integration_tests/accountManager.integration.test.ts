@@ -86,6 +86,44 @@ describe.sequential('Integration: JournalReaderAdapter x AccountManager.closeAcc
       '  \tEquity.OpeningBalance',
     ]) as Error)).toMatch(/cannot be closed.+time/);
   });
+  it('infers a real amount from the real postings only', async () => {
+    const journal = Journal.create();
+    expect(await parseSrc([
+      '2024-01-01 open Asset.Cash',
+      '2024-01-01 open Equity',
+      '2024-01-02 exchange',
+      '  \t[Asset.Cash]\t10 EUR',
+      '  \t[Equity]\t-10 EUR',
+      '  \tEquity\t30 USD',
+      '  \tAsset.Cash',
+    ], journal)).toBe(Ok);
+    let real = '';
+    journal.transactionStore.iterateAll(txn => {
+      for (const posting of txn.postings) {
+        if (posting.account.identifier === 'Asset.Cash' && posting.metadata.virt !== true) real = posting.amount.getEntries().map(e => `${e.value.toNumber()} ${e.currency.id}`).join(', ');
+      }
+    });
+    expect(real).toBe('-30 USD');
+  });
+  it('infers a virtual amount from the virtual postings only', async () => {
+    const journal = Journal.create();
+    expect(await parseSrc([
+      '2024-01-01 open Asset.Cash',
+      '2024-01-01 open Equity',
+      '2024-01-02 exchange',
+      '  \tAsset.Cash\t10 EUR',
+      '  \tEquity\t-10 EUR',
+      '  \t[Equity]\t30 USD',
+      '  \t[Asset.Cash]',
+    ], journal)).toBe(Ok);
+    let virtual = '';
+    journal.transactionStore.iterateAll(txn => {
+      for (const posting of txn.postings) {
+        if (posting.account.identifier === 'Asset.Cash' && posting.metadata.virt === true) virtual = posting.amount.getEntries().map(e => `${e.value.toNumber()} ${e.currency.id}`).join(', ');
+      }
+    });
+    expect(virtual).toBe('-30 USD');
+  });
   it('throws on opening an open account', async () => {
     expect(getErrorMessages(await parseSrc([
       '2025-01-01 open Asset.Cash',
