@@ -1,7 +1,6 @@
 import { ReportPolicy } from "../../../core/reports/reportPolicy.ts";
 import { hasResult } from "../../../core/types.ts";
 import { ArgParseError } from "../../argparse/argparse.ts";
-import { parseArgvFromShellString } from "../../argparse/argvparse.ts";
 import { Option } from "../../argparse/option.ts";
 import { ReportCommand } from "../report.ts";
 
@@ -46,7 +45,12 @@ export class BudgetQueryCommand extends ReportCommand {
     command.build();
     command.reportPolicy = command.queryPolicy = base.copy();
 
-    const positionals = command.exec(parseArgvFromShellString(text));
+    const argv = splitBudgetOptions(text);
+    if (argv instanceof ArgParseError) {
+      return argv;
+    }
+
+    const positionals = command.exec(argv);
     if (!hasResult(positionals)) {
       return positionals;
     }
@@ -56,4 +60,37 @@ export class BudgetQueryCommand extends ReportCommand {
 
     return command.getReportPolicy();
   }
+}
+
+/**
+ * Splits query options written in a budget file into arguments: at
+ * whitespace, except inside single or double quotes, which are removed.
+ * Unlike a shell, it expands no variables and keeps backslashes, so that
+ * "-m desc:$5" and "-a \v^Exp" mean what they say.
+ */
+export function splitBudgetOptions(text: string): string[] | ArgParseError {
+  const args: string[] = [];
+  let current: string | undefined;
+  let quote: string | undefined;
+
+  for (const ch of text) {
+    if (quote) {
+      if (ch === quote) quote = undefined;
+      else current += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      current ??= "";
+    } else if (/\s/.test(ch)) {
+      if (current !== undefined) args.push(current);
+      current = undefined;
+    } else {
+      current = (current ?? "") + ch;
+    }
+  }
+
+  if (quote) {
+    return new ArgParseError(`Unclosed ${quote} in query options.`);
+  }
+  if (current !== undefined) args.push(current);
+  return args;
 }

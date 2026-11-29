@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ReportPolicy } from '../../../core/reports/reportPolicy.ts';
-import { BudgetQueryCommand } from './budgetQuery.ts';
+import { BudgetQueryCommand, splitBudgetOptions } from './budgetQuery.ts';
 
 describe('BudgetQueryCommand', () => {
   it('applies options on top of a policy, keeping what it does not set', () => {
@@ -29,5 +29,29 @@ describe('BudgetQueryCommand', () => {
     const result = BudgetQueryCommand.apply(new ReportPolicy(), text);
     expect(result).toBeInstanceOf(Error);
     expect((result as Error).message).toMatch(message);
+  });
+});
+
+describe('splitBudgetOptions', () => {
+  it.each([
+    ['-a exp.* --invert', ['-a', 'exp.*', '--invert']],
+    ['-m "desc:a b" -a \'x y\'', ['-m', 'desc:a b', '-a', 'x y']],
+    ['-m desc:$5 -a $HOME', ['-m', 'desc:$5', '-a', '$HOME']],
+    ['-a \\v^Exp', ['-a', '\\v^Exp']],
+    ['-m desc:""', ['-m', 'desc:']],
+    ['  ', []],
+  ])('splits %j without shell expansion', (text, expected) => {
+    expect(splitBudgetOptions(text)).toEqual(expected);
+  });
+
+  it('rejects an unclosed quote', () => {
+    expect((splitBudgetOptions('-m "desc:a') as Error).message).toBe('Unclosed " in query options.');
+  });
+
+  it('keeps $ and backslashes in what it applies', () => {
+    const policy = BudgetQueryCommand.apply(new ReportPolicy(), '-a \\v^Exp -m desc:$5');
+    if (policy instanceof Error) throw policy;
+    expect(policy.accountGlob?.pattern).toBe('\\v^Exp');
+    expect(policy.modifiers.get('description')).toEqual(/$5/i);
   });
 });
