@@ -281,9 +281,30 @@ describe.sequential('ledg budget', () => {
     expect(stdout.trimEnd().split('\n').map(line => line.trim().split(/ {2,}/))).toEqual([
       ['Budget', 'Dates', 'Currency', 'Trackers', 'Accounts'],
       ['Food', 'monthly from 2020-01-01', 'USD', '1', '3'],
-      ['Food trip', '2020-03-01 to 2020-03-15', 'USD', '0', '1'],
-      ['Seafood', 'weekly from 2020-01-06 to 2020-12-28', '1', '0'], // no currency of its own
+      // the last day, as report titles show it
+      ['Food trip', '2020-03-01 to 2020-03-14', 'USD', '0', '1'],
+      ['Seafood', 'weekly from 2020-01-06 to 2020-12-27', '1', '0'], // no currency of its own
     ]);
+  });
+
+  it('names the positional argument in --help', () => {
+    expect(ledg(['--help']).stdout).toContain('budget [NAME...]');
+  });
+
+  it('reads only budget files from a --budgets glob', () => {
+    mkdirSync(resolve(DIR, 'mixed'), { recursive: true });
+    writeFileSync(resolve(DIR, 'mixed/more.budgets.ledg2'), '[More]\nfrom = 2020-01-01\nperiod = monthly\n');
+    writeFileSync(resolve(DIR, 'mixed/journal.ledg2'), '2020-01-01 open Expense.More\n');
+    const { status, stdout } = ledg(['--list', '--budgets', 'mixed/*.ledg2']);
+    expect(status).toBe(0);
+    expect(stdout).toContain('More');
+  });
+
+  it('reads a budget file given as the book', () => {
+    writeFileSync(resolve(DIR, 'solo.budgets.ledg2'), '[Solo]\nfrom = 2020-01-01\nto = 2020-02-01\n');
+    const { status, stdout } = ledg(['--list'], 'solo.budgets.ledg2');
+    expect(status).toBe(0);
+    expect(stdout).toContain('Solo');
   });
 
   it('describes every kind of period in the list', () => {
@@ -294,7 +315,7 @@ describe.sequential('ledg budget', () => {
       ['Tens', 'every 10 days from 2020-01-01'],
       ['Quarters', 'quarterly from 2020-01-01'],
       ['Halves', 'every 6 months from 2020-01-01'],
-      ['Years', 'yearly from 2020-01-01 to 2030-01-01'],
+      ['Years', 'yearly from 2020-01-01 to 2029-12-31'],
       ['Decades', 'every 10 years from 2020-01-01'],
     ]);
   });
@@ -449,7 +470,7 @@ describe.sequential('ledg budget', () => {
   it('rejects a --budgets glob that matches nothing', () => {
     const { status, stderr } = ledg(['--budgets', 'nothing/*.budgets.ledg2'], 'plain.ledg');
     expect(status).toBe(1);
-    expect(stderr).toContain('--budgets "nothing/*.budgets.ledg2" matched no files.');
+    expect(stderr).toContain('--budgets "nothing/*.budgets.ledg2" matched no budget files.');
   });
 
   it('reports errors in --budgets files at their line', () => {

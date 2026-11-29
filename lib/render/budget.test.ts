@@ -120,9 +120,12 @@ describe('BudgetRenderer.title', () => {
   it('notes the scale of the amounts', () => {
     const window = { from: date('2026-11-01'), to: date('2026-11-16') };
     expect(title(date('2026-11-10'), reportAt(date('2026-11-10'), window, 0.5)))
-      .toBe('Monthly  2026-11-01 to 2026-11-15  day 10 of 15  (amounts scaled by 0.500)');
+      .toBe('Monthly  2026-11-01 to 2026-11-15  day 10 of 15  (amounts scaled by 0.5)');
     expect(title(date('2026-11-10'), reportAt(date('2026-11-10'), window, 15 / 30.5)))
       .toContain('(amounts scaled by 0.492)');
+    // large factors without exponents
+    expect(title(date('2026-11-10'), reportAt(date('2026-11-10'), window, 1096.5)))
+      .toContain('(amounts scaled by 1100)');
   });
 
   it('shows times for a window that does not start or end at midnight', () => {

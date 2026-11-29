@@ -3,6 +3,7 @@ import { BalanceAssertionError } from "../core/accounting/balanceAssertionServic
 import { Journal } from "../core/data/journal.ts";
 import { InputStreamJournalReader } from "../core/parsing/journal/inputStreamJournalReader.ts";
 import { BudgetProcessor } from "../core/budget/budgetProcessor.ts";
+import { BudgetFileReader, isBudgetFile } from "../core/parsing/budget/budgetFileReader.ts";
 import { BudgetOptionsParser } from "../core/budget/budgetReport.ts";
 import { JournalReaderAdapter } from "../core/pipelines/adapters/journalReaderAdapter.ts";
 import { DefaultTransactionPipeline } from "../core/pipelines/transactionPipeline.ts";
@@ -73,15 +74,15 @@ export class Book {
     const journal = this.createJournal();
     const files = new Set<string>();
 
-    const reader = new InputStreamJournalReader({
-      filePath: this.rootPath,
-      sourceModifiable: false,
-      streamProvider: (path) => {
-        files.add(path);
-        const document = this.documents.getByPath(path);
-        return document ? Readable.from([document.text]) : undefined;
-      },
-    });
+    const streamProvider = (path: string) => {
+      files.add(path);
+      const document = this.documents.getByPath(path);
+      return document ? Readable.from([document.text]) : undefined;
+    };
+    // A budget file that is its own book is read as one
+    const reader = isBudgetFile(this.rootPath) ?
+      new BudgetFileReader({ filePath: this.rootPath, sourceModifiable: false, streamProvider }) :
+      new InputStreamJournalReader({ filePath: this.rootPath, sourceModifiable: false, streamProvider });
     const pipeline = DefaultTransactionPipeline.fromJournal(journal);
     const result = await new JournalReaderAdapter(reader, pipeline, pipeline, new BudgetProcessor(journal, this.parseBudgetOptions)).promisifyAndBegin();
 

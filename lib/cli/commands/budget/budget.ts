@@ -5,11 +5,11 @@ import { BudgetProcessor } from "../../../core/budget/budgetProcessor.ts";
 import { reportBudget } from "../../../core/budget/budgetReport.ts";
 import { BudgetResolutionError, locateBudgetError } from "../../../core/budget/budgetResolver.ts";
 import { Journal } from "../../../core/data/journal.ts";
-import { BudgetFileReader } from "../../../core/parsing/budget/budgetFileReader.ts";
+import { BudgetFileReader, isBudgetFile } from "../../../core/parsing/budget/budgetFileReader.ts";
 import { InputStreamSourceDescriptor } from "../../../core/parsing/journal/inputStreamJournalReader.ts";
 import { ReportPolicy } from "../../../core/reports/reportPolicy.ts";
 import { hasResult, isOk, Maybe, Ok, timestamp } from "../../../core/types.ts";
-import { relabelLocalDateAsUtc, toUTCDateString } from "../../../core/utils/dateUtils.ts";
+import { isUtcMidnight, relabelLocalDateAsUtc, toUTCDatetimeString, toUTCDateString } from "../../../core/utils/dateUtils.ts";
 import { BudgetRenderer } from "../../../render/budget.ts";
 import { Span } from "../../../render/span.ts";
 import { Stylable } from "../../../render/stylable.ts";
@@ -85,7 +85,7 @@ export class BudgetCommand extends QueryCommand {
   protected maxDepthOptionValue = Infinity;
 
   constructor() {
-    super("budget", "Report budgets and trackers.");
+    super("budget", "Report budgets and trackers.", "[NAME...]");
   }
 
   override build(): void {
@@ -231,8 +231,8 @@ export class BudgetCommand extends QueryCommand {
 
     for (const budget of budgets) {
       const dates = budget.period ?
-        `${describePeriod(budget)} from ${toUTCDateString(budget.from)}` + (budget.to ? ` to ${toUTCDateString(budget.to)}` : "") :
-        `${toUTCDateString(budget.from)} to ${toUTCDateString(budget.to!)}`;
+        `${describePeriod(budget)} from ${toUTCDateString(budget.from)}` + (budget.to ? ` to ${lastDay(budget.to)}` : "") :
+        `${toUTCDateString(budget.from)} to ${lastDay(budget.to!)}`;
 
       table.addRow([
         budget.name,
@@ -250,10 +250,10 @@ export class BudgetCommand extends QueryCommand {
     const paths = globSync(resolve(this.cwd, pattern), {
       nodir: true,
       windowsPathsNoEscape: process.platform === "win32",
-    }).sort();
+    }).sort().filter(isBudgetFile); // a glob may match journal files too
 
     if (!paths.length) {
-      return new ArgParseError(`--budgets "${pattern}" matched no files.`);
+      return new ArgParseError(`--budgets "${pattern}" matched no budget files.`);
     }
 
     const definitions: BudgetDefinition[] = [];
@@ -335,6 +335,11 @@ export function notYetIncluded(paths: string[], budgets: Budget[]): string[] {
   const included = new Set(budgets.map(budget =>
     budget.source instanceof InputStreamSourceDescriptor ? resolve(budget.source.filePath) : ""));
   return paths.filter(path => !included.has(resolve(path)));
+}
+
+/** The last day before an exclusive end, as report titles show it. */
+function lastDay(to: timestamp): string {
+  return isUtcMidnight(to) ? toUTCDateString(to - 86_400_000) : toUTCDatetimeString(to);
 }
 
 function describePeriod(budget: Budget): string {

@@ -58,7 +58,8 @@ export class BudgetRenderer {
     parts.push(new Stylable(`  ${when}`).color("cyan"));
 
     if (report.scale !== 1) {
-      parts.push(new Stylable(`  (amounts scaled by ${report.scale.toPrecision(3)})`).dim(true));
+      // Three significant digits, without exponents
+      parts.push(new Stylable(`  (amounts scaled by ${Number(report.scale.toPrecision(3))})`).dim(true));
     }
 
     return new JoinedEmbeddable(parts);
