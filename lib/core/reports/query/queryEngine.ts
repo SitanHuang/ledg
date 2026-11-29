@@ -1,7 +1,7 @@
 import { Account } from "../../accounting/account.ts";
 import { BoundPosting, Posting } from "../../accounting/posting.ts";
 import { Transaction } from "../../accounting/transaction.ts";
-import { LedgObject } from "../../data/ledgObject.ts";
+import { LedgObject, Metadata } from "../../data/ledgObject.ts";
 import { AndQuery } from "./combinators.ts";
 import { Query } from "./query.ts";
 import { QueryEngineExecutor } from "./queryEngineExecutor.ts";
@@ -39,37 +39,30 @@ export class QueryEngine {
           return false;
         }
 
-        if (account) {
-          if (ledgObject instanceof Posting && account.execute(ledgObject.account) === false) {
-            return false;
-          } else if (ledgObject instanceof Transaction) {
-            // Like ledg, we will return transaction as long as one of the postings match.
+        if (ledgObject instanceof Posting && account && account.execute(ledgObject.account) === false) {
+          return false;
+        }
 
-            let matched = false;
+        const statusFiltered = realOnly || clearedOnly || pendingOnly;
+        if (ledgObject instanceof Transaction && (account || (statusFiltered && ledgObject.postings.length))) {
+          // Like ledg, a transaction is returned when any of its postings
+          // matches, and a posting's status overrides the transaction's
+          let matched = false;
 
-            const postings = ledgObject.postings;
+          const postings = ledgObject.postings;
 
-            for (let i = 0; i < postings.length;i++) {
-              const posting = postings[i];
-              if (account.execute(posting.account)) {
-                matched = true;
-                break;
-              }
-            }
-
-            if (!matched) {
-              return false;
-            }
+          for (let i = 0; i < postings.length;i++) {
+            const posting = postings[i];
+            if (account && !account.execute(posting.account)) continue;
+            if (statusFiltered && !matchesStatus(posting.metadata, realOnly, clearedOnly, pendingOnly)) continue;
+            matched = true;
+            break;
           }
-        }
 
-        if (realOnly && ledgObject.metadata.virt === true) {
-          return false;
-        }
-        if (clearedOnly && ledgObject.metadata.pending === true) {
-          return false;
-        }
-        if (pendingOnly && ledgObject.metadata.pending !== true) {
+          if (!matched) {
+            return false;
+          }
+        } else if (statusFiltered && !matchesStatus(ledgObject.metadata, realOnly, clearedOnly, pendingOnly)) {
           return false;
         }
 
@@ -141,4 +134,10 @@ export function metadataText(value: unknown): string {
 function metadataValue(metadata: Record<string, unknown>, key: string): unknown {
   const value = metadata[key];
   return value !== undefined && value === (Object.prototype as Record<string, unknown>)[key] ? undefined : value;
+}
+
+function matchesStatus(metadata: Metadata, realOnly: boolean, clearedOnly: boolean, pendingOnly: boolean): boolean {
+  return !(realOnly && metadata.virt === true) &&
+    !(clearedOnly && metadata.pending === true) &&
+    !(pendingOnly && metadata.pending !== true);
 }

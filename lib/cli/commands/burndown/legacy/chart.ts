@@ -146,7 +146,8 @@ export class BarChart extends Chart {
       this.drawYLabel(row, i);
     }
     for (let i = n.times(Rational.NEGATIVE_ONE); i.gt(min); i = i.minus(n)) {
-      const row = zeroRow - i.div(div).round(0).toNumber() + 1;
+      // The row where a bar of this value ends
+      const row = zeroRow - i.div(div).round(0).toNumber();
       this.drawYLabel(row, i);
     }
 
@@ -314,7 +315,7 @@ export class BarChart extends Chart {
       ansis.bgBlue,
       ansis.bgYellowBright,
       ansis.bgWhiteBright,
-      ansis.cyan
+      ansis.bgCyan
     ];
 
     return PALETTE[idx % PALETTE.length];

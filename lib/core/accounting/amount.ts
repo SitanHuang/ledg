@@ -298,7 +298,7 @@ export class Amount {
     const total: Rational = convertedOpt;
     const absTotal = total.lt(Rational.ZERO) ? total.times(Rational.NEGATIVE_ONE) : total;
     return absTotal.lte(tolerance) || Amount.create([
-      { currency: target, value: absTotal },
+      { currency: target, value: total },
     ]);
   }
 

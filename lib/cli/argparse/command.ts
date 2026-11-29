@@ -82,7 +82,8 @@ export abstract class Command {
     for (let i = 0; i < argv.length; i++) {
       const raw = argv[i];
 
-      if (raw == '--') { bypass = true; continue; }
+      // Only the first "--" ends the options, and later ones are positionals
+      if (raw == '--' && !bypass) { bypass = true; continue; }
       if (bypass) { positionals.push(new Token(raw, true)); continue; }
 
       let positionalAdded = false;
@@ -134,10 +135,10 @@ export abstract class Command {
         continue;
       }
 
-      // A negative number, or an expression starting with one, is a
-      // positional, not short options
+      // A negative number, or an expression starting with one, "-[" or "-(", is
+      // read as a positional rather than as short options
       const second = raw.charCodeAt(1);
-      if (raw.startsWith("-") && ((second >= 48 && second <= 57) || second === 46)) {
+      if (raw.startsWith("-") && ((second >= 48 && second <= 57) || second === 46 || second === 91 || second === 40)) {
         positionals.push(new Token(raw, false));
         continue;
       }
