@@ -314,3 +314,11 @@ describe('ReportPolicy - epoch-zero lower bound regression', () => {
     expect(rp.bucketIndex(ts('1970-01-02'))).toBe(-1);
   });
 });
+
+describe('Period', () => {
+  it('treats a bound of 1970-01-01 as a date', () => {
+    expect(new Period(undefined, 0).contains(-1)).toBe(true);
+    expect(new Period(undefined, 0).contains(0)).toBe(false);
+    expect(new Period(0, undefined).contains(-1)).toBe(false);
+  });
+});

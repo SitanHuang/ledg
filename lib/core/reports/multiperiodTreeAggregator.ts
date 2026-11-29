@@ -102,7 +102,7 @@ export class MultiperiodTreeAggregator {
         let valuationDate: number;
         if (typeof valuationStrategy === 'number') {
           valuationDate = valuationStrategy;
-        } else if (period.to) {
+        } else if (period.to !== undefined) {
           valuationDate = period.from !== undefined ? Math.max(period.to - 1, period.from) : period.to - 1;
         } else {
           return new Error("Valuation at end of period cannot occur for unbounded period end dates.");
@@ -359,7 +359,7 @@ export class MultiperiodTableBuckets {
       this.buckets[bucketIdx] = this.buckets[bucketIdx].plus(amount);
     }
 
-    if (policy.cumulative && policy.reportFrom && ts < policy.reportFrom) {
+    if (policy.cumulative && policy.reportFrom !== undefined && ts < policy.reportFrom) {
       this.baseAmount = this.baseAmount.plus(amount);
     }
   }
@@ -503,8 +503,10 @@ export class MultiperiodTreeItem {
       kids.sort((a, b) => typeof a.trackKey == 'symbol' ? 1 : typeof b.trackKey == 'symbol' ? -1 : compareText(a.trackKey!, b.trackKey!))
     } else {
       const asc = sortStrategy === "asc";
+      // With --sum-parent, an account's own total already includes its children
+      const total = (item: MultiperiodTreeItem) => this.reportPolicy.sumParent ? item.selfTotal : item.grandTotal;
       kids.sort((a, b) => {
-        const cmp = a.grandTotal.naiveCompareTo(b.grandTotal);
+        const cmp = total(a).naiveCompareTo(total(b));
         return asc ? cmp : -cmp;
       });
     }

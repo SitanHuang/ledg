@@ -1,6 +1,6 @@
 import { Rational } from "../../../core/math/rational.ts";
 import { CompoundReport, CompoundSubReport } from "../../../core/reports/compoundReport.ts";
-import { hasResult, isOk, Maybe, Ok } from "../../../core/types.ts";
+import { hasResult, isOk, Maybe } from "../../../core/types.ts";
 import { Positionals } from "../../argparse/argparse.ts";
 import { CompoundReportCommand } from "./compound.ts";
 
@@ -46,8 +46,6 @@ export class CashflowCommand extends CompoundReportCommand {
       journal
     });
 
-    this.renderReport(context, report);
-
-    return Ok;
+    return this.renderReport(context, report);
   }
 }

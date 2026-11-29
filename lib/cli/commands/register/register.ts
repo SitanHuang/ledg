@@ -144,6 +144,11 @@ export class RegisterCommand extends ValuationQueryCommand {
 
     let sum = Amount.ZERO;
 
+    // Inverted before sorting, so that --sort orders the amounts shown
+    if (this.invertVal) {
+      for (const entry of postings) entry[1] = entry[1].times(Rational.NEGATIVE_ONE);
+    }
+
     postings.sort(
       sortOpt == "date" ?
       ([a], [b]) => policy.useLedgObjDate(a) - policy.useLedgObjDate(b) : (
@@ -152,15 +157,11 @@ export class RegisterCommand extends ValuationQueryCommand {
           ([, a], [, b]) => b.naiveCompareTo(a)
       )
     ).forEach(([posting, amnt]) => {
-      if (this.invertVal) {
-        amnt = amnt.times(Rational.NEGATIVE_ONE);
-      }
-
       sum = sum.plus(amnt);
 
       const date = policy.useLedgObjDate(posting);
 
-      if (this.skipToVal && date < this.skipToVal) return;
+      if (this.skipToVal !== undefined && date < this.skipToVal) return;
 
       const dispPolicy = context.amountDisplayPolicy.naiveCopy();
       dispPolicy.showPlus = true;

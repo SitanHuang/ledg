@@ -340,8 +340,8 @@ export class Period {
 
   contains(ts: timestamp): boolean {
     return !(
-      (this.from ? ts < this.from : false) ||
-      (this.to ? ts >= this.to : false)
+      (this.from !== undefined && ts < this.from) ||
+      (this.to !== undefined && ts >= this.to)
     );
   }
 }

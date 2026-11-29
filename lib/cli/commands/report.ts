@@ -329,6 +329,8 @@ export abstract class ReportCommand extends QueryCommand {
 
 
   private applyPeriodInterval(): void {
+    // If all three are zero, the command's default interval is kept
+    if (!this.periodDays && !this.periodMonths && !this.periodYears) return;
     this.reportPolicy.withReportPeriodInterval(
       this.periodDays,
       this.periodMonths,

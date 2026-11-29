@@ -1178,11 +1178,15 @@ describe.sequential('Integration: MultiperiodTreeAggregator', () => {
         '2020-01-01 open Equity.Open',
         '2020-01-01 open Expense.Car.Gas.Premium',
         '2020-01-01 open Expense.Food',
+        '2020-01-01 open Asset.Safe',
+        '2020-01-01 open Asset.Jar.Coins',
         '2021-01-01 opening',
         '  \tAsset.Bank.Cash\t100 $',
         '  \tAsset.Wallet.Cash\t20 $',
         '  \tExpense.Car.Gas.Premium\t1000 $',
         '  \tExpense.Food\t10 $',
+        '  \tAsset.Safe\t15 $',
+        '  \tAsset.Jar.Coins\t10 $',
         '  \tEquity.Open',
       ], journal)).toBe(Ok);
     });
@@ -1195,6 +1199,12 @@ describe.sequential('Integration: MultiperiodTreeAggregator', () => {
 
     it('adds up accounts that min depth strips to the same name', async () => {
       expect(getCSV(journal, policy().withAccount('asset.**').withMinDepth(3), 0)).toContain('"Cash","1","120 $"');
+    });
+
+    it('sorts a tree with --sum-parent without counting children twice', async () => {
+      const names = getCSV(journal, policy().withAccount('asset.**').withTree(true).withSumParent(true).withSortStrategy('desc'), 0)
+        .split('\n').slice(1).map(row => row.split(',')[0]).filter(name => !name.includes('Cash') && name !== '"Asset"' && name !== '"Coins"');
+      expect(names).toEqual(['"Bank"', '"Wallet"', '"Safe"', '"Jar"']);
     });
 
     it('sorts a tree by the totals of whole branches', async () => {

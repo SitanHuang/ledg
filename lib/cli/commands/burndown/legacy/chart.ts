@@ -116,8 +116,9 @@ export class BarChart extends Chart {
     // const gWidth = width - 7;
     const gHeight = height - 3 - 2;
 
+    // A flat line, such as all zeros, still needs a scale
     const range = Rational.abs(max.minus(min));
-    const div = this.div = range.div(gHeight);
+    const div = this.div = range.isZero() ? Rational.ONE : range.div(gHeight);
     const zeroRow = this.zeroRow = max.div(div).round(0n).toNumber();
 
     for (let i = 0; i <= gHeight + 1; i++) {

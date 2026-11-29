@@ -29,7 +29,7 @@ export abstract class ValuationQueryCommand extends QueryCommand {
   protected getValuationFunction(context: LedgCLIContext): ValuationFunction {
     const { currencyProvider, currencyConversionService } = context.journal;
 
-    if (!this.currencyOptionVal || !this.valuationStrategyOptionVal) {
+    if (!this.currencyOptionVal || this.valuationStrategyOptionVal === undefined) {
       return (_, x) => x;
     }
 
