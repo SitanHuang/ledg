@@ -146,8 +146,9 @@ describe('InputStreamJournalReader (dates and keywords)', () => {
   });
 
   it('reads "#" and eight characters with a space as part of the description', async () => {
-    const txns = await read(['2024-01-01 Refund #two bags', '2024-01-02 Paid #abcdefgh']);
+    const txns = await read(['2024-01-01 Refund #two bags', '2024-01-02 Paid #abcdefgh', '2024-01-03 Sale #sale-off']);
     expect(txns[0].description).toBe('Refund #two bags');
+    expect(txns[2].description).toBe('Sale #sale-off');
     expect(txns[1].id).toBe('abcdefgh');
   });
 
@@ -366,6 +367,7 @@ include ./**/inc*.ledg
       'data/p1..2': '2024-01-04 range\n', 'data/one': '2024-01-05 one\n', 'data/two': '2024-01-06 two\n',
       'data/sub/deep': '2024-01-07 deep\n', 'data/p*': '2024-01-08 star\n', 'data/C++': '2024-01-09 plus\n',
       'data/{lit}': '2024-01-10 braces\n', 'data/lit': '2024-01-11 plain\n',
+      'book[1]/entries': '2024-01-12 sibling\n', 'book1/entries': '2024-01-13 neighbour\n',
     };
     for (const [name, text] of Object.entries(files)) {
       mkdirSync(join(dir, name, '..'), { recursive: true });
@@ -388,6 +390,17 @@ include ./**/inc*.ledg
       expect(await descriptions('data/p\\*')).toEqual(['star']);
       expect(await descriptions('data/C++')).toEqual(['plus']);
       expect(await descriptions('data/{lit}')).toEqual(['braces']);
+    });
+
+    it('reads files next to a directory whose name looks like a pattern', async () => {
+      writeFileSync(join(dir, 'book[1]', 'main.ledg'), 'include entries\n');
+      const reader = new InputStreamJournalReader({ filePath: join(dir, 'book[1]', 'main.ledg'), sourceModifiable: false });
+      expect((await readAll(reader)).map(t => t.description)).toEqual(['sibling']);
+    });
+
+    it('includes nothing when a pattern matches only the including file', async () => {
+      expect(await descriptions('main.{ledg,x}')).toEqual([]);
+      expect(await descriptions('main.*')).toEqual([]);
     });
   });
 

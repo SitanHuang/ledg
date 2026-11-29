@@ -1,8 +1,8 @@
-import { hasMagic } from "glob";
+import { escape, hasMagic } from "glob";
 import { matchIncludePattern } from "./includePattern.ts";
 import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface, Interface } from "node:readline";
 import { Readable, Transform } from "node:stream";
 import { PostingBuilder } from "../../accounting/posting.ts";
@@ -527,20 +527,23 @@ export class InputStreamJournalReader extends JournalReader {
     while (descInd < descEnd && line[descInd] == ' ') descInd++;
 
     let desc = line.substring(descInd, descEnd);
+    // Trailing spaces, as left before a removed id, are ignored, so that a
+    // description of "open" alone is not a directive
+    const keyword = desc.trimEnd();
 
-    if (desc.startsWith("open ")) {
+    if (keyword.startsWith("open ")) {
       if (date2End !== date1End) {
         return this.raiseError(line, "Account opening directives cannot have an auxiliary date.");
       }
 
       txn.withAccountOpened(desc.substring(5).trim());
-    } else if (desc.startsWith("close ")) {
+    } else if (keyword.startsWith("close ")) {
       if (date2End !== date1End) {
         return this.raiseError(line, "Account closing directives cannot have an auxiliary date.");
       }
 
       txn.withAccountClosed(desc.substring(6).trim());
-    } else if (desc.startsWith("assert ")) {
+    } else if (keyword.startsWith("assert ")) {
       // assert <account> =|== <value expression>
       const body = parseAssertDirectiveBody(desc.substring(7));
       if (!hasResult(body)) {
@@ -601,7 +604,10 @@ export class InputStreamJournalReader extends JournalReader {
    * and replayed in FIFO order before resuming the parent stream.
    */
   private includeFile(includePath: string): void {
-    const pattern = resolve(dirname(this.originalFilePath), includePath);
+    // The directory is escaped, so that "[1]" in its name is not a pattern
+    const windowsPathsNoEscape = process.platform === "win32";
+    const pattern = isAbsolute(includePath) ? includePath :
+      join(escape(dirname(resolve(this.originalFilePath)), { windowsPathsNoEscape }), includePath);
     const paths = matchIncludePattern(pattern);
 
     if (paths.length === 0) {
@@ -615,11 +621,14 @@ export class InputStreamJournalReader extends JournalReader {
     // A glob may match this file or one that includes it, which would be read
     // forever; those are skipped, and naming one outright is an error
     const repeated = paths.filter(path => this.ancestors.has(resolve(path)));
-    if (repeated.length && !hasMagic(includePath, { windowsPathsNoEscape: process.platform === "win32" })) {
+    if (repeated.length && !hasMagic(includePath, { windowsPathsNoEscape, magicalBraces: true })) {
       this.haltWithError(this.raiseError(this.currentLine, `"${includePath}" includes itself, directly or through other files.`));
       return;
     }
     paths.splice(0, paths.length, ...paths.filter(path => !repeated.includes(path)));
+    // A pattern that matched only this file or files that include it includes
+    // nothing
+    if (paths.length === 0) return;
 
     // Treat the whole sequence as one logical child
     this.isPaused = true;
@@ -762,15 +771,16 @@ function hasTimeAt(line: string, i: number): boolean {
 }
 
 /**
- * Whether an id starts at `i`: "#" after a space or tab, then eight characters
- * without spaces or tabs.
+ * Whether an id starts at `i`: "#" after a space or tab, then eight letters
+ * or digits, as ids are generated.
  */
 function isIdAt(line: string, i: number): boolean {
   const before = line.charCodeAt(i - 1);
   if (before !== 32 && before !== 9) return false;
   for (let j = i + 1; j <= i + 8; j++) {
     const code = line.charCodeAt(j);
-    if (code === 32 || code === 9) return false;
+    const alphanumeric = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    if (!alphanumeric) return false;
   }
   return true;
 }
