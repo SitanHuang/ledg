@@ -92,7 +92,11 @@ export class ValueExpressionParser {
       );
       const result = parser.parseExpression();
       if (!parser.atEnd()) {
-        return new ValueExpressionEvalError("Unexpected extra tokens", input);
+        // A currency may contain parentheses, as in "10 USD(cash)", and so the
+        // input is tried as a plain amount
+        const amount = input.includes('[') ? undefined : this.parseAmount(input, currencyProvider);
+        return amount && !(amount instanceof AmountParseError) ? amount :
+          new ValueExpressionEvalError("Unexpected extra tokens", input);
       }
       if (result.type === "string") {
         return new ValueExpressionEvalError("Value expression cannot return a string", input);
