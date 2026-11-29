@@ -1,4 +1,5 @@
-import { globSync, hasMagic } from "glob";
+import { hasMagic } from "glob";
+import { matchIncludePattern } from "./includePattern.ts";
 import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -601,14 +602,7 @@ export class InputStreamJournalReader extends JournalReader {
    */
   private includeFile(includePath: string): void {
     const pattern = resolve(dirname(this.originalFilePath), includePath);
-    const paths = globSync(pattern, {
-      nodir: true,
-      // glob paths must not include "\" due to the need for escaping glob
-      // patterns; if we're on windows, we make exception for this and accept
-      // the limitation that the user can never match a file with "*" etc. in
-      // its name
-      windowsPathsNoEscape: process.platform === "win32",
-    }).sort(); // we sort lexicographically
+    const paths = matchIncludePattern(pattern);
 
     if (paths.length === 0) {
       this.haltWithError(this.raiseError(
