@@ -92,8 +92,8 @@ Two prefixes switch to other kinds of matching:
 ## Dates
 
 `--from`, `--to` and other date options accept `2024-01-31` as well as shorter
-and relative forms such as `2024-01`, `2024`, `jan 2024`, `today`,
-`last month`, `3 days ago` and `2024-01-15 10:00`. `--from` is inclusive and `--to` is
+and relative forms such as `2024-01`, `2024`, `jan 2024`, `today`, `last month`,
+`3 days ago` and `2024-01-15 10:00`. `--from` is inclusive and `--to` is
 exclusive, so `-f 2024-01 -t 2024-02` is January.
 
 ## Periods
