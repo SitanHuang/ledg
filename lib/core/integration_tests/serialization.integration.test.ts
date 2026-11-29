@@ -137,3 +137,44 @@ describe.sequential('Serialization', () => {
     ].join("\r\n"));
   });
 });
+
+describe('Serialization round trips', () => {
+  async function roundTrip(src: string[]): Promise<string[]> {
+    const journal = Journal.create();
+    expect(await parseSrc(src, journal)).toBe(Ok);
+    const out: string[] = [];
+    QueryEngine.create(new QueryPolicy()).compile().executeTransactions(journal, (txn) => {
+      out.push(serializeTransaction(txn, { lineDelimiter: '\n', useSourceText: false }));
+    });
+    const again = Journal.create();
+    expect(await parseSrc(out.join('\n').split('\n'), again)).toBe(Ok);
+    const reprinted: string[] = [];
+    QueryEngine.create(new QueryPolicy()).compile().executeTransactions(again, (txn) => {
+      reprinted.push(serializeTransaction(txn, { lineDelimiter: '\n', useSourceText: false }));
+    });
+    expect(reprinted).toEqual(out);
+    return out;
+  }
+
+  it('keeps real postings real in a virtual transaction', async () => {
+    const out = await roundTrip([
+      '2024-01-01 open a #aaaaaaaa', '2024-01-01 open b #aaaaaaab',
+      '2024-01-02 t #aaaaaaac', '  ; virt:true', '  \ta\t1', '  ; virt:false', '  \tb\t-1', '  ; virt:false',
+    ]);
+    expect(out.join('\n')).toContain('virt:false');
+  });
+
+  it('writes an event of several words, or on an opening, as metadata', async () => {
+    const out = await roundTrip([
+      '2024-01-01 open a #aaaaaaaa', '  ; event:"milestone"',
+      '2024-01-02 meeting #aaaaaaab', '  ; event:"office meeting"',
+    ]);
+    expect(out[0]).toMatch(/^2024-01-01 open a/);
+    expect(out[1]).not.toMatch(/event office/);
+  });
+
+  it('keeps a posting description that starts with ";"', async () => {
+    const out = await roundTrip(['2024-01-01 open a #aaaaaaaa', '2024-01-01 open b #aaaaaaab', '2024-01-02 t #aaaaaaac', '   ;tip\ta\t1', '  \tb']);
+    expect(out[2]).toContain(';tip');
+  });
+});

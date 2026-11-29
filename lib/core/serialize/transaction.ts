@@ -100,8 +100,8 @@ export function serializeTransaction(
   if (txn.metadata.pending === true) {
     builder.push(' !');
   }
-  if (txn.metadata.event?.length) {
-    builder.push(' event ', txn.metadata.event);
+  if (eventInHeader(txn)) {
+    builder.push(' event ', txn.metadata.event!);
   }
   if (txn.accountOpened) {
     builder.push(' open ', sanitizeAccount(txn.accountOpened, opts));
@@ -120,7 +120,7 @@ export function serializeTransaction(
 
   builder.push(' #', txn.id, LN);
 
-  serializeModifiers(builder, txn.metadata, opts);
+  serializeModifiers(builder, txn.metadata, opts, undefined, eventInHeader(txn));
 
   // hledger asserts balances on postings, so an assert directive
   // becomes a zero posting that asserts the balance
@@ -138,7 +138,10 @@ export function serializeTransaction(
   }
 
   for (const posting of txn.postings) {
-    const ownDesc = posting.description === txn.description ? '' : posting.description.replaceAll("\t", ' ');
+    let ownDesc = posting.description === txn.description ? '' : posting.description.replaceAll("\t", ' ');
+    // A description starting with ";" would be read as metadata after the
+    // indent, and so a space is put before it
+    if (ownDesc.startsWith(';')) ownDesc = ' ' + ownDesc;
     if (ledgerCompatible) {
       builder.push('  ');
     } else {
@@ -248,7 +251,9 @@ export function serializeModifiers(
   builder: string[],
   meta: Metadata,
   opts: SerializationOptions,
-  parent?: Transaction
+  parent?: Transaction,
+  /** Whether the transaction's event is written in its header. */
+  eventInHeaderLine = true,
 ) {
   const keys = Object.keys(meta);
 
@@ -257,7 +262,7 @@ export function serializeModifiers(
       case "tags":
         break;
       case "event":
-        if (parent && parent.metadata.event !== meta.event) {
+        if ((parent && parent.metadata.event !== meta.event) || (!parent && !eventInHeaderLine)) {
           break; // posting has different event, break the switch and serialize
         }
 
@@ -269,11 +274,13 @@ export function serializeModifiers(
 
       // eslint-disable-next-line no-fallthrough
       case "virt":
-        // "event" and "pending", which fall through to here, are skipped, as is
-        // a posting's "virt", which its brackets already show. A transaction
-        // keeps its own "virt".
-        if (parent || key !== "virt") continue;
-        break;
+        // "event" and "pending", which fall through to here, are skipped. A
+        // transaction keeps its own "virt", and so does a real posting in a
+        // virtual transaction. A virtual posting's "virt" is skipped, since its
+        // brackets already show it.
+        if (key !== "virt") continue;
+        if (!parent || (meta.virt === false && parent.metadata.virt === true)) break;
+        continue;
     }
 
     if (parent && parent.metadata[key] === meta[key]) {
@@ -282,4 +289,13 @@ export function serializeModifiers(
 
     builder.push('  ; ', key, ':', JSON.stringify(meta[key]), opts.lineDelimiter);
   }
+}
+/**
+ * A transaction's event is written in its header only when it is a single
+ * word and the transaction is not a directive such as "open".
+ */
+function eventInHeader(txn: Transaction): boolean {
+  const event = txn.metadata.event;
+  return typeof event === "string" && event.length > 0 && !event.includes(" ") && !event.includes("\t") &&
+    !txn.accountOpened && !txn.accountClosed && !txn.balanceAssertion;
 }
