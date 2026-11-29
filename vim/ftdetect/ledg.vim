@@ -16,11 +16,12 @@ endfunction
 
 augroup ledg
   au!
+  " Before *.ledg and *.ledg2, which also match these names: the first 'setf'
+  " wins, so the journal's ftplugin is never loaded for them
+  au BufNewFile,BufRead *.prices.ledg setf ledg_price
+  au BufNewFile,BufRead *.budgets.ledg setf ledg_budget
+  au BufNewFile,BufRead *.budgets.ledg2 setf ledgbudget
   au BufNewFile,BufRead *.ledg,*.ledg2 setf ledg
-  " 'set filetype' rather than 'setf': these names also match the patterns above
-  au BufNewFile,BufRead *.prices.ledg set filetype=ledg_price
-  au BufNewFile,BufRead *.budgets.ledg set filetype=ledg_budget
-  au BufNewFile,BufRead *.budgets.ledg2 set filetype=ledgbudget
   au BufNewFile,BufRead .ledg2rc setf dosini
   if index(GetFiletypes(), 'json') >= 0
     au BufNewFile,BufRead *.config.ledg setf json
