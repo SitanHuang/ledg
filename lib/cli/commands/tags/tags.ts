@@ -80,13 +80,16 @@ export class TagsCommand extends QueryCommand {
         split = Object.keys(obj.metadata);
       } else {
         const val = extractUserSpecifiedModifierVal(obj, this.fieldVal);
-        if (!val) return;
+        if (val === undefined || val === null || val === "") return;
 
-        split = this.fieldVal === "tags" ? String(val).split(",") : [String(val)];
+        // As --help says, metadata values are split on commas; descriptions and
+        // ids are not
+        split = /^(description|desc|id)$/.test(this.fieldVal) ? [String(val)] : String(val).split(",");
       }
 
-      for (let i = 0;i < split.length;i++) {
-        add(split[i]);
+      // A value repeated in one transaction or posting counts once
+      for (const value of new Set(split)) {
+        add(value);
       }
     };
 

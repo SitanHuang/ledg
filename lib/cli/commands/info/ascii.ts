@@ -182,10 +182,10 @@ function procPosting(
     amount = new Stylable(posting.amount.sourceString).color([255, 172, 28]);
   } else {
     const converted = valuationFunction(txn, posting.amount);
-    amount = new AmountSpan(
-      isNone(converted) ? posting.amount : converted,
-      cliContext.amountDisplayPolicy
-    );
+    // Resolved amounts are shown to 10 decimal places, as --help says
+    const policy = cliContext.amountDisplayPolicy.naiveCopy();
+    policy.displayPrecision = 10;
+    amount = new AmountSpan(isNone(converted) ? posting.amount : converted, policy);
   }
 
   specs.amountWidths = Math.max(specs.amountWidths, amount.displayWidth);

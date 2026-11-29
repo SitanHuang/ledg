@@ -2,7 +2,7 @@ import { spawnSync } from "child_process";
 import { Maybe, Ok, Result } from "../../../core/types.ts";
 import { ArgParseError, Positionals } from "../../argparse/argparse.ts";
 import { Option } from "../../argparse/option.ts";
-import { DEBUG } from "../../context.ts";
+import { DEBUG, ExitCode } from "../../context.ts";
 import { LedgCommand } from "../ledg.ts";
 
 export class GitCommand extends LedgCommand {
@@ -41,7 +41,21 @@ export class GitCommand extends LedgCommand {
       return super.exec(argv);
     }
 
-    return super.exec(['--'].concat(argv.slice(argv.indexOf('git') + 1)));
+    // ledg's own options before the git arguments, as in "ledg git --file
+    // book status", are not passed to git
+    const rest = argv.slice(argv.indexOf('git') + 1);
+    const own: string[] = [];
+    while (rest.length) {
+      const arg = rest[0];
+      if (arg === "--file" || arg === "-F") {
+        own.push(...rest.splice(0, 2));
+      } else if (arg.startsWith("--file=") || arg.startsWith("--no-config")) {
+        own.push(...rest.splice(0, 1));
+      } else {
+        break;
+      }
+    }
+    return super.exec([...own, '--', ...rest]);
   }
 
   override async run(positionals: Positionals): Promise<Maybe> {
@@ -60,6 +74,7 @@ export class GitCommand extends LedgCommand {
       }
     );
 
-    return result.error ?? Ok;
+    if (result.error) return result.error;
+    return result.status ? new ExitCode(result.status) : Ok;
   }
 }
