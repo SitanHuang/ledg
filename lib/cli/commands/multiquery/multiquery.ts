@@ -1,4 +1,6 @@
 import { hasResult, isOk, Maybe, MultipolicyReport, Ok, toUTCDatetimeString } from "../../../core/namespace.ts";
+import { unwrapResult } from "../../../core/types.ts";
+import { parseSmartDate } from "../../../core/utils/dateUtils.ts";
 import { AmountSpan, Table } from "../../../render/namespace.ts";
 import { ArgParseError, Positionals } from "../../argparse/argparse.ts";
 import { parseArgvFromShellString } from "../../argparse/argvparse.ts";
@@ -47,6 +49,14 @@ export class MultiqueryCommand extends ReportCommand {
 
   override build(): void {
     super.build();
+
+    // As in the compound reports
+    this.fromOption.required = false;
+    this.fromOption.defaultValue = unwrapResult(parseSmartDate('beginning of this year'));
+    this.fromOption.defaultValueDisplay = "beginning of this year";
+    this.toOption.required = false;
+    this.toOption.defaultValue = unwrapResult(parseSmartDate('beginning of next month'));
+    this.toOption.defaultValueDisplay = "beginning of next month";
 
     this.setOption(this.queryHelpOption);
     this.setOption(this.plotOption);
