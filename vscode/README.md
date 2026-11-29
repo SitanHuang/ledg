@@ -1,7 +1,8 @@
 # ledg for Visual Studio Code
 
 Language support for [ledg](https://github.com/SitanHuang/ledg) journals
-(`*.ledg`, `*.ledg2`), backed by the `ledg lsp` language server:
+(`*.ledg`, `*.ledg2`) and budget files (`*.budgets.ledg2`), backed by the
+`ledg lsp` language server:
 
 - syntax highlighting
 - live diagnostics that recompiles the whole book as you
@@ -9,6 +10,8 @@ Language support for [ledg](https://github.com/SitanHuang/ledg) journals
 - account completion with fuzzy search
 - useful statistics on hovering accounts, value expressions and balance assertions
 - Go-to Definition for accounts
+- budget files: completion of settings, trackers and accounts, and each
+  budget's progress on hover
 - proper whitespace handling fix: Makes <kbd>Tab</kbd> always insert a tab,
   and <kbd>Enter</kbd> after a transaction or posting line starts the next
   posting at its account field ("&nbsp;&nbsp;⇥"); <kbd>Enter</kbd> on an

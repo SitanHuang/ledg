@@ -12,7 +12,8 @@ balances, registers, income statements, balance sheets and cash flows.
    bank statements, and how assertions are evaluated.
 4. [Reports](reports.md): the commands, and the options that filter, group and
    value what they show.
-5. [Configuration](configuration.md): `.ledg2rc` files.
-6. [Editors](editors.md): Vim, VS Code and other editors.
+5. [Budgets](budgets.md): budget files, trackers and the `budget` command.
+6. [Configuration](configuration.md): `.ledg2rc` files.
+7. [Editors](editors.md): Vim, VS Code and other editors.
 
 Run `ledg <command> --help` for all the options of a command.

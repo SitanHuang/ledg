@@ -17,6 +17,7 @@ short alias, shown in parentheses.
 | `query` | custom multi-period reports, optionally plotted |
 | `tags` (`tag`) | number of transactions per tag or metadata value |
 | `events` (`eve`) | events, and how long ago they were |
+| `budget` (`bud`) | [budgets](budgets.md) and trackers |
 | `add` | appends a transaction to the journal |
 | `git` | runs git in the journal's directory |
 | `lsp` | the language server, for [editors](editors.md) |
@@ -238,6 +239,17 @@ ledg tags --field payee
 ### events
 
 Lists [events](journal.md#events) and the time since each.
+
+### budget
+
+Reports [budgets](budgets.md): what is used and left on each account budget
+and tracker, and, while a budget runs, the pace and projection.
+
+```sh
+ledg budget
+ledg budget summer --simple
+ledg budget monthly --at "last month"
+```
 
 ### add
 
