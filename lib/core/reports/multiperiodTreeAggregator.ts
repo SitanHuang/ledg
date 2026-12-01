@@ -2,7 +2,7 @@ import { Account, AccountIdentifier } from "../accounting/account.ts";
 import { Amount } from "../accounting/amount.ts";
 import { Journal } from "../data/journal.ts";
 import { Rational } from "../math/rational.ts";
-import { isNone, isOk, Maybe, Ok, Result, timestamp } from "../types.ts";
+import { isNone, isOk, isSome, Maybe, Ok, Result, timestamp } from "../types.ts";
 import { ValuationPolicy } from "../valuation/policy.ts";
 import { QueryEngineExecutor } from "./query/queryEngineExecutor.ts";
 import { Period, ReportPolicy } from "./reportPolicy.ts";
@@ -25,6 +25,16 @@ export class MultiperiodTreeAggregator {
 
     this.populateAllAccounts(table);
     this.executeQuery(table);
+
+    // An account that was not open during the reported dates is shown only
+    // when its starting balance, once valued, is not zero in some period,
+    // which a closed account can have with --vs=txnDate. Balances are
+    // checked before buckets are made, since there can be many such accounts
+    for (const [identifier, base] of this.notOpenBalances) {
+      if (!this.isZeroInEveryPeriod(base)) {
+        table.getOrCreateBucket(identifier).baseAmount = base;
+      }
+    }
 
     // accumulate table buckets
     // valuate
@@ -97,14 +107,8 @@ export class MultiperiodTreeAggregator {
     for (const val of table.map.values()) {
       const { buckets, periods } = val;
       for (let i = 0; i < buckets.length; i++) {
-        const period = periods[i];
-
-        let valuationDate: number;
-        if (typeof valuationStrategy === 'number') {
-          valuationDate = valuationStrategy;
-        } else if (period.to !== undefined) {
-          valuationDate = period.from !== undefined ? Math.max(period.to - 1, period.from) : period.to - 1;
-        } else {
+        const valuationDate = this.valuationDateOf(periods[i]);
+        if (valuationDate === undefined) {
           return new Error("Valuation at end of period cannot occur for unbounded period end dates.");
         }
 
@@ -123,6 +127,35 @@ export class MultiperiodTreeAggregator {
     }
 
     return Ok;
+  }
+
+  /** The date at which the amounts of a period are valued, or undefined when a period without an end is valued at its end. */
+  private valuationDateOf(period: Period): timestamp | undefined {
+    const { valuationStrategy } = this.reportPolicy;
+    if (typeof valuationStrategy === 'number') return valuationStrategy;
+    if (period.to === undefined) return undefined;
+    return period.from !== undefined ? Math.max(period.to - 1, period.from) : period.to - 1;
+  }
+
+  /**
+   * Whether a starting balance is zero in every period once valued. The
+   * balance is the same in every period, and so only its valuation differs.
+   */
+  private isZeroInEveryPeriod(base: Amount): boolean {
+    if (base.isStrictlyZero()) return true;
+
+    const { currencyConversionService, currencyProvider } = this.journal;
+    const { valuationStrategy, valuationCurrencyId } = this.reportPolicy;
+    // Without valuation, or with valuation at posting dates, the balance is already as reported and so not zero
+    if (!valuationCurrencyId || valuationStrategy === "txnDate") return false;
+
+    const currency = currencyProvider.getOrCreateCurrencyById(valuationCurrencyId);
+    return this.periods.every((period) => {
+      const date = this.valuationDateOf(period);
+      if (date === undefined) return false;
+      const valued = base.convertToAmount(currency, currencyConversionService, new ValuationPolicy(date));
+      return isSome(valued) && valued.isStrictlyZero();
+    });
   }
 
   private invertAccumulate(table: MultiperiodTable) {
@@ -145,7 +178,7 @@ export class MultiperiodTreeAggregator {
   }
 
   private executeQuery(table: MultiperiodTable) {
-    const { displayedAccounts } = this;
+    const { queriedAccounts } = this;
     const { currencyConversionService, currencyProvider } = this.journal;
     const { valuationStrategy, valuationCurrencyId } = this.reportPolicy;
     const useLedgObjDate = this.reportPolicy.useLedgObjDate.bind(this.reportPolicy);
@@ -158,9 +191,7 @@ export class MultiperiodTreeAggregator {
 
       const date = useLedgObjDate(posting);
 
-      // We don't wanna create empty entries in rootTreeItem.accept that cause
-      // unopened/closed accounts to pop up (via accumulating baseAmount)
-      if (!displayedAccounts.has(posting.account.identifier)) {
+      if (!queriedAccounts.has(posting.account.identifier)) {
         return;
       }
 
@@ -180,28 +211,48 @@ export class MultiperiodTreeAggregator {
         }
       }
 
+      // An account that was not open has no postings during the reported
+      // dates, and so only its starting balance is kept, rather than a bucket
+      // for each period
+      if (this.notOpenAccounts.has(posting.account.identifier)) {
+        const { cumulative, reportFrom } = this.reportPolicy;
+        if (cumulative && reportFrom !== undefined && date < reportFrom) {
+          const identifier = posting.account.identifier;
+          this.notOpenBalances.set(identifier, (this.notOpenBalances.get(identifier) ?? Amount.ZERO).plus(amount));
+        }
+        return;
+      }
+
       table.accept(posting.account.identifier, date, amount)
     });
   }
 
-  private displayedAccounts = new Set<AccountIdentifier>();
+  private queriedAccounts = new Set<AccountIdentifier>();
+  /** Queried accounts that were not open during the reported dates. */
+  private notOpenAccounts = new Set<AccountIdentifier>();
+  private notOpenBalances = new Map<AccountIdentifier, Amount>();
 
   private populateAllAccounts(table: MultiperiodTable) {
     const { accountManager } = this.journal;
     const { reportPolicy } = this;
 
-    let matchedAccounts = new Set(this.queryEngineExecutor.queryAccounts(this.journal));
+    const matchedAccounts = new Set(this.queryEngineExecutor.queryAccounts(this.journal));
+    const openedAccounts = reportPolicy.reportFrom !== undefined && reportPolicy.reportTo !== undefined ?
+      accountManager.getAccountsEverOpenedDuringRange(reportPolicy.reportFrom, reportPolicy.reportTo) : undefined;
 
-    if (reportPolicy.reportFrom !== undefined && reportPolicy.reportTo !== undefined) {
-      const openedAccounts = accountManager.getAccountsEverOpenedDuringRange(reportPolicy.reportFrom, reportPolicy.reportTo);
-
-      matchedAccounts = matchedAccounts.intersection(openedAccounts);
+    // Postings to every queried account are summed, since an account closed
+    // before the report still counts toward the report's starting balances
+    this.queriedAccounts = new Set();
+    this.notOpenAccounts = new Set();
+    this.notOpenBalances = new Map();
+    for (const account of matchedAccounts) {
+      this.queriedAccounts.add(account.identifier);
+      if (!openedAccounts || openedAccounts.has(account)) {
+        table.getOrCreateBucket(account.identifier);
+      } else {
+        this.notOpenAccounts.add(account.identifier);
+      }
     }
-
-    this.displayedAccounts = new Set(matchedAccounts.keys().map(x => {
-      table.getOrCreateBucket(x.identifier);
-      return x.identifier;
-    }));
   }
 }
 

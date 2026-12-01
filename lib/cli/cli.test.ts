@@ -196,3 +196,59 @@ describe('budget files', () => {
     expect(budget('limit Lunch = "20" | -a "Asset.Cash"\n').out).toMatch(/Lunch.*20\.00 USD/);
   });
 });
+
+describe('balances of closed accounts', () => {
+  const CLOSED = [
+    '2024-01-01 open Asset', '2024-01-01 open Equity',
+    '2024-01-02 Deposit', '  \tAsset\t10 EUR', '  \tEquity',
+    '2024-01-03 close Asset', '  \tAsset\t-10 EUR', '  \tEquity',
+    'P 2024-01-01 EUR 1 USD', 'P 2024-01-03 EUR 2 USD', '',
+  ].join('\n');
+
+  /** A balance sheet's cells, by the name of each row. */
+  function rows(journal: string, from: string, ...args: string[]) {
+    write('j', journal);
+    const result = ledg(['bs', '--file', 'j', '--no-config', '-f', from, '-t', '2024-04-01', '--monthly', ...args]);
+    expect(result.status).toBe(0);
+    const out = result.out;
+    expect(out).toContain('Net');
+    return new Map(out.split('\n').map(line => line.trim().split(/\s{2,}/)).map(cells => [cells[0], cells.slice(1)]));
+  }
+
+  it('keeps a balance left by valuation at posting dates, whether the report starts before or after the close', () => {
+    // At posting dates, 10 EUR went in as 10 USD and out as 20 USD
+    for (const from of ['2024-01-02', '2024-02-02']) {
+      const table = rows(CLOSED, from, '-c', 'USD', '--vs=txnDate');
+      expect(table.get('Asset')?.at(-1)).toBe('-10.00 USD');
+      expect(table.get('Net')?.at(-1)).toBe('-10.00 USD');
+    }
+  });
+
+  it('hides a closed account with nothing left', () => {
+    expect(rows(CLOSED, '2024-02-02').has('Asset')).toBe(false);
+    expect(rows(CLOSED, '2024-02-02', '-c', 'USD', '--vs=eop').has('Asset')).toBe(false);
+  });
+
+  it('hides a closed account whose starting balance is zero once valued', () => {
+    const journal = [
+      '2024-01-01 open Asset', '2024-01-01 open Equity', 'P 2024-01-01 EUR 2 USD',
+      '2024-01-02 Selected deposit', '  \tAsset\t10 EUR', '  \tEquity',
+      '2024-01-03 Selected withdrawal', '  \tAsset\t-20 USD', '  \tEquity',
+      '2024-01-04 Reverse deposit', '  \tAsset\t-10 EUR', '  \tEquity',
+      '2024-01-05 close Asset', '  \tAsset\t20 USD', '  \tEquity', '',
+    ].join('\n');
+    expect(rows(journal, '2024-02-01', '-m', 'desc:Selected', '-c', 'USD', '--vs=eop').has('Asset')).toBe(false);
+  });
+});
+
+describe('cumulative budgets with --to', () => {
+  it('keeps account budgets as written', () => {
+    write('b.budgets.ledg2', '[B]\nfrom = 2024-01-01\nto = 2024-02-01\ncurrency = USD\noptions = --cumulative\nExpense.Food = 310\nExpense.Other = 31\n');
+    write('j', '2024-01-01 open Expense.Food\n2024-01-01 open Expense.Other\n2024-01-01 open Asset\n2024-01-02 Lunch\n  \tExpense.Food\t10 USD\n  \tAsset\n');
+    const out = ledg(['budget', '--file', 'j', '--no-config', '--budgets', 'b.budgets.ledg2', '--all', '--simple', '--to', '2024-01-11']).out;
+    expect(out).toMatch(/Food\s+10\.00 USD\s+310\.00 USD/);
+    expect(out).toMatch(/Other\s+0\s+31\.00 USD/);
+    // Nothing was scaled, and so the title shows no factor
+    expect(out).not.toContain('scaled');
+  });
+});
