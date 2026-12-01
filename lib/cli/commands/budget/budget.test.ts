@@ -43,10 +43,10 @@ const JOURNAL = [
 ];
 
 describe('reportBudget with budget query options', () => {
-  async function load(budgetText: string): Promise<{ journal: Journal, budget: Budget }> {
+  async function load(budgetText: string, journalText = JOURNAL.join('\n')): Promise<{ journal: Journal, budget: Budget }> {
     const journal = Journal.create();
     const pipeline = DefaultTransactionPipeline.fromJournal(journal);
-    const loaded = await new JournalReaderAdapter(InputStreamJournalReader.fromString(JOURNAL.join('\n')), pipeline, pipeline).promisifyAndBegin();
+    const loaded = await new JournalReaderAdapter(InputStreamJournalReader.fromString(journalText), pipeline, pipeline).promisifyAndBegin();
     if (loaded !== Ok) throw loaded;
 
     const definitions: BudgetDefinition[] = [];
@@ -198,6 +198,80 @@ describe('reportBudget with budget query options', () => {
     expect(lineOf(result)).toBe(5);
   });
 
+  describe('cumulative budgets while running', () => {
+    // 10 EUR held since January, with a price from February 5 only
+    const EUROS = [
+      '2024-01-01 open Asset', '2024-01-01 open Equity',
+      '2024-01-02 Deposit', '  \tAsset\t10 EUR', '  \tEquity',
+      'P 2024-02-05 EUR 2 USD',
+    ].join('\n');
+    const HEADER = ['[B]', 'from = 2024-02-01', 'to = 2024-03-01', 'currency = USD'];
+
+    it('values the balance before the window at the window\'s end with --eop', async () => {
+      const { journal, budget } = await load([...HEADER, 'track Balance = -a Asset --cumulative --eop'].join('\n'), EUROS);
+      const report = reportOf(journal, budget, { at: date('2024-02-15'), now: date('2024-02-15') });
+      expect(report.trackers[0].used.toNumber()).toBe(20);
+      // Nothing was posted in February, and so the balance is projected to stay as it is
+      expect(report.trackers[0].projected!.toNumber()).toBe(20);
+    });
+
+    // Balances in two currencies, with a February price that differs from January's
+    const TREE = [
+      '2024-01-01 open Asset', '2024-01-01 open Asset.Euro', '2024-01-01 open Asset.Unlisted.Cash', '2024-01-01 open Equity',
+      'P 2024-01-01 EUR 2 USD', 'P 2024-02-01 EUR 1 USD',
+      '2024-01-05 Opening', '  \tAsset\t7 USD', '  \tAsset.Unlisted.Cash\t12 USD', '  \tEquity',
+      '2024-01-05 Opening euros', '  \tAsset.Euro\t10 EUR', '  \tEquity',
+      '2024-02-02 Spending', '  \tAsset\t3 USD', '  \tAsset.Unlisted.Cash\t-12 USD', '  \tEquity',
+    ].join('\n');
+    const TREE_BUDGET = (valuation: string) => ['[B]', 'from = 2024-02-01', 'to = 2024-02-11', 'currency = USD',
+      `options = --cumulative ${valuation}`, 'Asset = 80', 'Asset.Euro = [50 EUR]', 'goal Total = 130 | -a Asset*'].join('\n');
+    const RUNNING = { at: date('2024-02-06'), now: date('2024-02-06') };
+    const accountRow = (report: BudgetReport, label: string) => report.accounts.find(row => row.label === label)!;
+
+    it('projects a parent from its balance and the changes of children in other currencies', async () => {
+      const euros = [
+        '2024-01-01 open Asset', '2024-01-01 open Asset.Euro', '2024-01-01 open Equity',
+        'P 2024-01-01 EUR 2 USD', 'P 2024-02-01 EUR 1 USD',
+        '2024-01-05 Opening euros', '  \tAsset.Euro\t10 EUR', '  \tEquity',
+      ].join('\n');
+      const { journal, budget } = await load(TREE_BUDGET('--vs=txnDate'), euros);
+      const report = reportOf(journal, budget, RUNNING);
+      // 10 EUR held since January, valued at 2 USD and so 20 USD, with no change in February
+      expect(accountRow(report, 'Asset').projected!.toNumber()).toBe(20);
+      expect(report.trackers[0].projected!.toNumber()).toBe(20);
+    });
+
+    it('projects a parent at what it used when a child in another currency has reached its budget', async () => {
+      const settled = [
+        '2024-01-01 open Asset', '2024-01-01 open Asset.Euro', '2024-01-01 open Equity',
+        'P 2024-01-01 EUR 2 USD', 'P 2024-02-01 EUR 1 USD', 'P 2024-02-08 EUR 1.5 USD',
+        '2024-01-05 Opening euros', '  \tAsset.Euro\t10 EUR', '  \tEquity',
+        '2024-02-02 Deposit', '  \tAsset.Euro\t10 EUR', '  \tEquity',
+      ].join('\n');
+      const text = ['[B]', 'from = 2024-02-01', 'to = 2024-02-11', 'currency = USD',
+        'options = --cumulative --vs=txnDate', 'Asset = 80', 'Asset.Euro = [20 EUR]'].join('\n');
+      const { journal, budget } = await load(text, settled);
+      const report = reportOf(journal, budget, RUNNING);
+      // 20 USD and 10 USD at the postings' prices, and nothing more projected
+      expect(accountRow(report, 'Asset').used.toNumber()).toBe(30);
+      expect(accountRow(report, 'Asset').projected!.toNumber()).toBe(30);
+    });
+
+    it('lists an unbudgeted account with a balance at the start and nothing used', async () => {
+      const { journal, budget } = await load(TREE_BUDGET('--eop'), TREE);
+      const report = reportOf(journal, budget, { ...RUNNING, subaccounts: true });
+      // 12 USD at the start and 0 halfway through, and so -12 USD projected at the end
+      expect(accountRow(report, 'Asset.Unlisted.Cash').projected!.toNumber()).toBe(-12);
+    });
+
+    it('projects an account budget from its balance, as for a tracker', async () => {
+      const { journal, budget } = await load([...HEADER, 'options = --cumulative --eop', 'Asset = 58', 'goal Balance = 58 | -a Asset'].join('\n'), EUROS);
+      const report = reportOf(journal, budget, { at: date('2024-02-15'), now: date('2024-02-15') });
+      expect(report.accounts[0].projected!.toNumber()).toBe(20);
+      expect(report.trackers[0].projected!.toNumber()).toBe(20);
+    });
+  });
+
   describe('dates', () => {
     const TEXT = [...MONTHLY, 'limit Dining = 100 | -a exp.food.dining', 'goal Saved = 0..3000 | -a income.* --invert --cumulative'].join('\n');
 
@@ -214,6 +288,14 @@ describe('reportBudget with budget query options', () => {
       expect(report.window).toEqual({ from: date('2020-03-01'), to: date('2020-03-16') });
       expect(report.scale).toBeCloseTo(15 / 31);
       expect(report.trackers.map(row => row.target.toNumber())).toEqual([expect.closeTo(100 * 15 / 31), 3000]);
+      // Only the flow is marked as scaled
+      expect(report.trackers.map(row => row.scaled)).toEqual([true, false]);
+    });
+
+    it('does not mark a target as scaled when scaling leaves it unchanged', async () => {
+      const { journal, budget } = await load([...MONTHLY, 'track Food = -a exp.food.*', 'limit Fixed = 100..100 | -a exp.food.*'].join('\n'));
+      const report = reportOf(journal, budget, { from: date('2020-03-01'), to: date('2020-03-16') });
+      expect(report.trackers.map(row => row.scaled)).toEqual([false, false]);
     });
 
     it('scales by the length of the period that contains the custom start', async () => {

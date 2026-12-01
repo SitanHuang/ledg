@@ -1276,8 +1276,9 @@ describe.sequential('Integration: budget reports', () => {
         '[S]\nfrom = 2026-03-01\nto = 2026-06-09\ncurrency = USD\nExpense.Travel = [500 EUR]\nExpense.Housing = 100',
       );
       const expense = reportOf(journal, budget).accounts.find(row => row.label === 'Expense')!;
-      // Travel heads for 200 EUR, 240 USD at the end of the window; Housing for 0
-      expect(expense.projected!.toNumber()).toBeCloseTo(240);
+      // Travel used 100 EUR, 110 USD at the posting's price, and is projected to
+      // use another 100 EUR, 120 USD at the end of the window; Housing heads for 0
+      expect(expense.projected!.toNumber()).toBeCloseTo(230);
     });
   });
 

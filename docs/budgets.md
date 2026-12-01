@@ -235,8 +235,10 @@ names that start with it, then names that contain it.
 | `--real`, `--cleared`, `--pending`, `-m`, `--date2` | apply to every line |
 
 With `--from` or `--to`, amounts are scaled to the length of the reported
-dates; the title shows the factor. `--default` is meant for the `[budget]` section of
-[`.ledg2rc`](configuration.md):
+dates; the title shows the factor. Lines with `--cumulative` are not scaled,
+since their targets are balances.
+
+`--default` is meant for the `[budget]` section of [`.ledg2rc`](configuration.md):
 
 ```ini
 [budget]

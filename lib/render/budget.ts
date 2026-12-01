@@ -57,7 +57,7 @@ export class BudgetRenderer {
     }
     parts.push(new Stylable(`  ${when}`).color("cyan"));
 
-    if (report.scale !== 1) {
+    if ([...report.trackers, ...report.accounts].some(row => row.scaled)) {
       // Three significant digits, without exponents
       parts.push(new Stylable(`  (amounts scaled by ${Number(report.scale.toPrecision(3))})`).dim(true));
     }
@@ -128,7 +128,7 @@ export class BudgetRenderer {
       if (i > 0) lines.push({ cells: [] });
       lines.push({ cells: header(section.title).map(text => new Span(text)), header: true });
       for (const { row, name } of section.rows) {
-        lines.push({ cells: this.cells(row, name, pace, report.scale !== 1), row });
+        lines.push({ cells: this.cells(row, name, pace, !!row.scaled), row });
       }
     });
 
