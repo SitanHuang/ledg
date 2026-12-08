@@ -494,10 +494,23 @@ describe('Posting parsing', () => {
     expect(p2.metadata.pending).toBeUndefined();
     expect(p3.metadata.pending).toBe(true);
 
-    expect(p2.getDate2()).toBe(Date.parse('2025-02-01Z')); // retain txn date2
+    // The transaction sets no auxiliary date, and so the posting's auxiliary date follows its primary date
+    expect(p2.getDate2()).toBe(Date.parse('2025-05-01Z'));
 
     expect(t2.getDate2()).toBe(t2.getDate());
     expect(t2.getDate2()).toBe(Date.parse('2025-02-01Z'));
+  });
+
+  it('keeps the transaction\'s own auxiliary date when only the primary date is overridden', async () => {
+    const [txn] = await readAll(new InputStreamJournalReader({
+      filePath: 'memory://posting-primary-date-with-aux',
+      readStream: Readable.from(['2025-02-01=2025-02-03 t\n  TestPost\tAssets:Cash\n  ; 2025-05-01']),
+      sourceModifiable: false,
+    }));
+
+    const [p] = txn.getPostingBuilders();
+    expect(p.getDate()).toBe(Date.parse('2025-05-01Z'));
+    expect(p.getDate2()).toBe(Date.parse('2025-02-03Z'));
   });
 
   it('overrides auxiliary date only', async () => {

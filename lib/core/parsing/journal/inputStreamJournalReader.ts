@@ -356,7 +356,11 @@ export class InputStreamJournalReader extends JournalReader {
       return this.raiseError(this.currentLine, "Primary date is not a valid ISO date.");
     }
 
+    // As in hledger, the posting's auxiliary date follows its primary date
+    // unless the transaction sets its own
+    const date2FollowsDate = posting.date2 === posting.date;
     posting.withDate(ts1);
+    if (date2FollowsDate) posting.withDate2(ts1);
 
     // if there's an '=' right after the primary
     if (inner[primaryLen] === '=') {

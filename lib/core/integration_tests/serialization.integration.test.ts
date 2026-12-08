@@ -156,6 +156,19 @@ describe('Serialization round trips', () => {
     return out;
   }
 
+  it('writes a posting\'s auxiliary date only when reading it back would not give it', async () => {
+    const out = (await roundTrip([
+      '2024-01-01 open a #aaaaaaaa', '2024-01-01 open b #aaaaaaab',
+      '2024-01-02 t #aaaaaaac', '  \ta\t1', '  ; 2024-01-05', '  \tb\t-1',
+      '2024-01-02=2024-01-03 u #aaaaaaad', '  \ta\t1', '  ; 2024-01-05', '  \tb\t-1',
+      '2024-01-02 v #aaaaaaae', '  \ta\t1', '  ; 2024-01-05=2024-01-02', '  \tb\t-1',
+    ])).join('\n');
+    expect(out).toContain('#aaaaaaac\n  \ta\t1 $\n  ; 2024-01-05\n');
+    expect(out).toContain('#aaaaaaad\n  \ta\t1 $\n  ; 2024-01-05\n');
+    // An auxiliary date that does not follow the posting's primary date is written
+    expect(out).toContain('#aaaaaaae\n  \ta\t1 $\n  ; 2024-01-05=2024-01-02\n');
+  });
+
   it('keeps real postings real in a virtual transaction', async () => {
     const out = await roundTrip([
       '2024-01-01 open a #aaaaaaaa', '2024-01-01 open b #aaaaaaab',

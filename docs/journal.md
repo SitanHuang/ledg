@@ -160,13 +160,13 @@ comment line right below it:
   ; 2024-06-01
 ```
 
-| line                     | sets                                        |
-|--------------------------|---------------------------------------------|
-| `; 2024-06-01`           | the posting's primary date                  |
-| `; 2024-06-01=2024-06-03`| both dates                                  |
-| `; =2024-06-03`          | the auxiliary date only                     |
-| `; !`                    | marks the posting as pending                |
-| `; ! 2024-06-01`         | pending, with a primary date                |
+| line                      | sets                                                                                   |
+|---------------------------|----------------------------------------------------------------------------------------|
+| `; 2024-06-01`            | the posting's primary date, and its auxiliary date unless the transaction sets its own |
+| `; 2024-06-01=2024-06-03` | both dates                                                                             |
+| `; =2024-06-03`           | the auxiliary date only                                                                |
+| `; !`                     | marks the posting as pending                                                           |
+| `; ! 2024-06-01`          | pending, with a primary date                                                           |
 
 ## Pending transactions
 

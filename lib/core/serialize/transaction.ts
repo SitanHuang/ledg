@@ -197,7 +197,10 @@ export function serializeTransaction(
 
     const pendingHeader = posting.metadata.pending === true && txn.metadata.pending !== posting.metadata.pending;
     const date1Header = posting.date !== txn.date;
-    const date2Header = posting.date2 !== txn.date2;
+    // The auxiliary date follows the posting's primary date unless the
+    // transaction sets its own, and so it is written only when it does not
+    const impliedDate2 = date1Header && txn.date2 === txn.date ? posting.date : txn.date2;
+    const date2Header = posting.date2 !== impliedDate2;
 
     if (pendingHeader || date1Header || date2Header) {
       builder.push('  ;');

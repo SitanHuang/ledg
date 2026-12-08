@@ -252,3 +252,16 @@ describe('cumulative budgets with --to', () => {
     expect(out).not.toContain('scaled');
   });
 });
+
+describe('posting dates', () => {
+  it('shows a refund at its posting date under --date2', () => {
+    write('j', [
+      '2026-11-01 open Expense', '2026-11-01 open Card',
+      '2026-11-27 Shopping', '  \tExpense\t100', '  \tCard\t-100',
+      '  Refund\tExpense\t-20', '  ; 2026-12-07', '  Refund\tCard\t20', '  ; 2026-12-07',
+      '2026-11-27 assert Card = -100', '2026-12-07 assert Card = -80', '',
+    ].join('\n'));
+    expect(ledg(['accounts', '--file', 'j', '--no-config']).err).toBe('');
+    expect(ledg(['reg', '--file', 'j', '--no-config', '--date2', '-a', 'Card']).out).toMatch(/2026-12-07\s+Refund/);
+  });
+});
